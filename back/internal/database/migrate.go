@@ -7,6 +7,7 @@ import (
 	"io/fs"
 )
 
+//go:embed migrations/*.sql
 var migrations embed.FS
 
 func Migrate(db *sql.DB) error {

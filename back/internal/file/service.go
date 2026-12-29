@@ -1,0 +1,65 @@
+package file
+
+import (
+	"database/sql"
+	"time"
+	"uuid"
+)
+
+type Metadata struct {
+	ID        uuid.UUID
+	Name      string
+	ExpiresAt time.Time
+}
+
+type File struct {
+	Metadata
+	Content []byte
+}
+
+type Repository interface {
+	Create(id uuid.UUID, name string, expiresAt time.Time) error
+	GetByID(id uuid.UUID) (Metadata, error)
+}
+
+type Storage interface {
+	Save(id uuid.UUID, content []byte) error
+	Read(id uuid.UUID) ([]byte, error)
+	Delete(id uuid.UUID) error
+}
+
+type Service struct {
+	repository Repository
+	storage    Storage
+}
+
+func NewService(repository Repository, storage Storage) *Service {
+	return &Service{repository: repository, storage: storage}
+}
+
+func (s *Service) RegisterNewFile(name string, expiresAt time.Time, content []byte) (uuid.UUID, error) {
+	id := uuid.NewV4()
+	if err := s.storage.Save(id, content); err != nil {
+		return uuid.Nil(), err
+	}
+	if err := s.repository.Create(id, name, expiresAt); err != nil {
+		_ = s.storage.Delete(id)
+		return uuid.Nil(), err
+	}
+	return id, nil
+}
+
+func (s *Service) GetFileByID(id uuid.UUID) (File, error) {
+	metadata, err := s.repository.GetByID(id)
+	if err != nil {
+		return File{}, err
+	}
+	if !metadata.ExpiresAt.After(time.Now()) {
+		return File{}, sql.ErrNoRows
+	}
+	content, err := s.storage.Read(id)
+	if err != nil {
+		return File{}, err
+	}
+	return File{Metadata: metadata, Content: content}, nil
+}

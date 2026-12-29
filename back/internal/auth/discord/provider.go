@@ -1,0 +1,68 @@
+package discord
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
+	"golang.org/x/oauth2"
+)
+
+const userURL = "https://discord.com/api/v10/users/@me"
+
+type Provider struct {
+	oauth   oauth2.Config
+	userURL string
+}
+
+func New(clientID, clientSecret, redirectURL string) *Provider {
+	return &Provider{
+		userURL: userURL,
+		oauth: oauth2.Config{
+			ClientID:     clientID,
+			ClientSecret: clientSecret,
+			RedirectURL:  redirectURL,
+			Scopes:       []string{"identify"},
+			Endpoint: oauth2.Endpoint{
+				AuthURL:  "https://discord.com/oauth2/authorize",
+				TokenURL: "https://discord.com/api/oauth2/token",
+			},
+		},
+	}
+}
+
+func (*Provider) Name() string { return "discord" }
+
+func (p *Provider) AuthCodeURL(state string) string {
+	return p.oauth.AuthCodeURL(state)
+}
+
+func (p *Provider) Profile(ctx context.Context, code string) (auth.Profile, error) {
+	token, err := p.oauth.Exchange(ctx, code)
+	if err != nil {
+		return auth.Profile{}, fmt.Errorf("%w: %v", auth.ErrExchange, err)
+	}
+	resp, err := p.oauth.Client(ctx, token).Get(p.userURL)
+	if err != nil {
+		return auth.Profile{}, fmt.Errorf("%w: %v", auth.ErrFetchProfile, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return auth.Profile{}, auth.ErrFetchProfile
+	}
+	var user struct {
+		ID         string `json:"id"`
+		Username   string `json:"username"`
+		GlobalName string `json:"global_name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil || user.ID == "" {
+		return auth.Profile{}, auth.ErrInvalidProfile
+	}
+	displayName := user.GlobalName
+	if displayName == "" {
+		displayName = user.Username
+	}
+	return auth.Profile{ID: user.ID, DisplayName: displayName}, nil
+}

@@ -2,23 +2,25 @@ package storage
 
 import (
 	"os"
-	"time"
+	"path/filepath"
 	"uuid"
 )
 
 type LocalStorage struct{}
 
-const file_path string = "data/files/"
+const filePath = "data/files"
 
-func (c LocalStorage) New(Name string, ExpiresAt time.Time, File []byte) (uuid.UUID, error) {
-
-	fileId := uuid.NewV4()
-	if err := os.MkdirAll(file_path, 0755); err != nil {
-		return fileId, err
+func (LocalStorage) Save(id uuid.UUID, content []byte) error {
+	if err := os.MkdirAll(filePath, 0755); err != nil {
+		return err
 	}
-	if err := os.WriteFile(file_path+fileId.String(), File, 0644); err != nil {
-		return fileId, err
-	}
+	return os.WriteFile(filepath.Join(filePath, id.String()), content, 0644)
+}
 
-	return fileId, nil
+func (LocalStorage) Read(id uuid.UUID) ([]byte, error) {
+	return os.ReadFile(filepath.Join(filePath, id.String()))
+}
+
+func (LocalStorage) Delete(id uuid.UUID) error {
+	return os.Remove(filepath.Join(filePath, id.String()))
 }

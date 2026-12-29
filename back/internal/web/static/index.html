@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Droply</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <a class="brand" href="./" aria-label="Droply, accueil">Droply<span>.</span></a>
+        <div class="auth-controls" aria-live="polite">
+          <span id="auth-name" hidden></span>
+          <button type="button" id="login-button" hidden>Se connecter avec Discord</button>
+          <button type="button" id="logout-button" hidden>Se déconnecter</button>
+          <span id="auth-status" role="status">Vérification de la session…</span>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <section class="upload-card" aria-labelledby="page-title">
+          <h1 id="page-title">Envoyer un fichier</h1>
+
+          <form class="upload-form" id="upload-form" enctype="multipart/form-data">
+            <div class="field">
+              <label for="file-input">Votre fichier</label>
+              <input id="file-input" name="file" type="file" required />
+            </div>
+
+            <fieldset class="duration-field">
+              <legend>Durée de disponibilité</legend>
+              <div class="duration-options">
+                <label class="duration-option">
+                  <input type="radio" name="duration" value="1h" checked />
+                  <span>1 heure</span>
+                </label>
+                <label class="duration-option">
+                  <input type="radio" name="duration" value="24h" />
+                  <span>24 heures</span>
+                </label>
+                <label class="duration-option is-disabled">
+                  <input type="radio" name="duration" value="7d" disabled />
+                  <span>1 semaine</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <button class="upload-button" type="submit">Envoyer le fichier</button>
+            <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
+            <a class="file-link" id="file-link" hidden>Voir la page du fichier</a>
+          </form>
+        </section>
+      </main>
+    </div>
+    <script src="./src/js/auth.js" defer></script>
+    <script src="./src/js/upload.js" defer></script>
+  </body>
+</html>
