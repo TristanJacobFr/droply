@@ -7,10 +7,8 @@ import (
 	"io/fs"
 )
 
-//go:embed migrations/*.sql
 var migrations embed.FS
 
-// Migrate applies each SQL file once, in filename order.
 func Migrate(db *sql.DB) error {
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS schema_migrations (
