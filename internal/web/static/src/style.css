@@ -91,6 +91,15 @@ button, input { font: inherit; }
   background: #f9faff;
 }
 .field { margin-bottom: 28px; }
+.file-size-notice {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #f4c7c3;
+  border-radius: 8px;
+  background: #fff3f2;
+  color: #b42318;
+  font-size: 0.8rem;
+}
 
 .duration-field { margin: 0 0 28px; padding: 0; border: 0; }
 .duration-options {

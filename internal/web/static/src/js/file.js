@@ -27,6 +27,7 @@ async function loadFile() {
     details.hidden = false;
     downloadButton.hidden = false;
     status.textContent = "";
+	document.title = `${file.name} · Droply`
   } catch (error) {
     status.textContent = error.message;
     status.dataset.error = "true";

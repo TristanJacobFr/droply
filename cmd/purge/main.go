@@ -1,0 +1,68 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"time"
+	"uuid"
+
+	"github.com/TristanJacobFr/DroplyBackend/internal/database"
+	"github.com/TristanJacobFr/DroplyBackend/internal/storage"
+)
+
+func main() {
+	localstorage := new(storage.LocalStorage)
+	db, err := database.Open("data/droply.db")
+	if err != nil {
+		log.Fatalf("Unable to open db: %v", err)
+	}
+	defer db.Close()
+
+	count, err := purge(db, localstorage)
+	fmt.Printf("%d fichier(s) supprimé(s)\n", count)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func purge(db *sql.DB, localstorage *storage.LocalStorage) (int, error) {
+	rows, err := db.Query("SELECT fileId FROM files WHERE expiresAt <= ?", time.Now())
+	if err != nil {
+		return 0, fmt.Errorf("list expired files: %w", err)
+	}
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("read expired file ID: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, fmt.Errorf("list expired files: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("close expired file list: %w", err)
+	}
+
+	count := 0
+	for _, id := range ids {
+		err := localstorage.Delete(id)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return count, fmt.Errorf("delete file %s: %w", id, err)
+		}
+		if _, err := db.Exec("DELETE FROM files WHERE fileId = ?", id); err != nil {
+			return count, fmt.Errorf("delete file record %s: %w", id, err)
+		}
+		if err == nil {
+			count++
+		}
+	}
+	return count, nil
+}

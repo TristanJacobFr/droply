@@ -34,9 +34,10 @@ func (h Handler) FileInfo(c *gin.Context) {
 	if !ok {
 		return
 	}
+	defer file.Content.Close()
 	c.JSON(http.StatusOK, gin.H{
 		"name":      file.Name,
-		"size":      len(file.Content),
+		"size":      file.Size,
 		"expiresAt": file.ExpiresAt,
 	})
 }
@@ -46,8 +47,9 @@ func (h Handler) Download(c *gin.Context) {
 	if !ok {
 		return
 	}
+	defer file.Content.Close()
 	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.Data(http.StatusOK, http.DetectContentType(file.Content), file.Content)
+	c.DataFromReader(http.StatusOK, file.Size, "application/octet-stream", file.Content, nil)
 }

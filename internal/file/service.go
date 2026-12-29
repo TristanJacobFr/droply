@@ -2,6 +2,7 @@ package file
 
 import (
 	"database/sql"
+	"io"
 	"time"
 	"uuid"
 )
@@ -14,7 +15,8 @@ type Metadata struct {
 
 type File struct {
 	Metadata
-	Content []byte
+	Content io.ReadCloser
+	Size    int64
 }
 
 type Repository interface {
@@ -23,8 +25,8 @@ type Repository interface {
 }
 
 type Storage interface {
-	Save(id uuid.UUID, content []byte) error
-	Read(id uuid.UUID) ([]byte, error)
+	Save(id uuid.UUID, content io.Reader) error
+	Open(id uuid.UUID) (io.ReadCloser, int64, error)
 	Delete(id uuid.UUID) error
 }
 
@@ -37,7 +39,7 @@ func NewService(repository Repository, storage Storage) *Service {
 	return &Service{repository: repository, storage: storage}
 }
 
-func (s *Service) RegisterNewFile(name string, expiresAt time.Time, content []byte) (uuid.UUID, error) {
+func (s *Service) RegisterNewFile(name string, expiresAt time.Time, content io.Reader) (uuid.UUID, error) {
 	id := uuid.NewV4()
 	if err := s.storage.Save(id, content); err != nil {
 		return uuid.Nil(), err
@@ -57,9 +59,9 @@ func (s *Service) GetFileByID(id uuid.UUID) (File, error) {
 	if !metadata.ExpiresAt.After(time.Now()) {
 		return File{}, sql.ErrNoRows
 	}
-	content, err := s.storage.Read(id)
+	content, size, err := s.storage.Open(id)
 	if err != nil {
 		return File{}, err
 	}
-	return File{Metadata: metadata, Content: content}, nil
+	return File{Metadata: metadata, Content: content, Size: size}, nil
 }
