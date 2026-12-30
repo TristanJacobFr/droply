@@ -11,6 +11,7 @@ type Metadata struct {
 	ID        uuid.UUID
 	Name      string
 	ExpiresAt time.Time
+	Author    string
 }
 
 type File struct {
@@ -20,7 +21,7 @@ type File struct {
 }
 
 type Repository interface {
-	Create(id uuid.UUID, name string, expiresAt time.Time) error
+	Create(id uuid.UUID, name string, authorID *string, expiresAt time.Time) error
 	GetByID(id uuid.UUID) (Metadata, error)
 }
 
@@ -39,12 +40,12 @@ func NewService(repository Repository, storage Storage) *Service {
 	return &Service{repository: repository, storage: storage}
 }
 
-func (s *Service) RegisterNewFile(name string, expiresAt time.Time, content io.Reader) (uuid.UUID, error) {
+func (s *Service) RegisterNewFile(name string, expiresAt time.Time, authorID *string, content io.Reader) (uuid.UUID, error) {
 	id := uuid.NewV4()
 	if err := s.storage.Save(id, content); err != nil {
 		return uuid.Nil(), err
 	}
-	if err := s.repository.Create(id, name, expiresAt); err != nil {
+	if err := s.repository.Create(id, name, authorID, expiresAt); err != nil {
 		_ = s.storage.Delete(id)
 		return uuid.Nil(), err
 	}

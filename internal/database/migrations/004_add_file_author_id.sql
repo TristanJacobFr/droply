@@ -1,0 +1,2 @@
+ALTER TABLE files
+ADD COLUMN author_id TEXT REFERENCES accounts(id) ON DELETE SET NULL;

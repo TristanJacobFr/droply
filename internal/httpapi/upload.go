@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"time"
@@ -58,7 +59,19 @@ func (h Handler) Upload(c *gin.Context) {
 	}
 	defer source.Close()
 
-	fileId, err := h.files.RegisterNewFile(file.Filename, time.Now().Add(duration), source)
+	var authorID *string
+	if session, err := c.Cookie("session"); err == nil && session != "" {
+		account, err := h.accounts.AccountBySession(session)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to verify session"})
+			return
+		}
+		if err == nil {
+			authorID = &account.ID
+		}
+	}
+
+	fileId, err := h.files.RegisterNewFile(file.Filename, time.Now().Add(duration), authorID, source)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to save file"})
 		return

@@ -38,6 +38,7 @@ func (h Handler) FileInfo(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"name":      file.Name,
 		"size":      file.Size,
+		"author":    file.Author,
 		"expiresAt": file.ExpiresAt,
 	})
 }

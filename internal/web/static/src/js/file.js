@@ -18,6 +18,7 @@ async function loadFile() {
 
     const file = await response.json();
     document.getElementById("file-name").textContent = file.name;
+    document.getElementById("file-author").textContent = file.author;
     document.getElementById("file-size").textContent = `${new Intl.NumberFormat("fr-FR").format(file.size)} octets`;
     document.getElementById("file-expiration").textContent = new Date(file.expiresAt).toLocaleString("fr-FR", {
       dateStyle: "medium",
