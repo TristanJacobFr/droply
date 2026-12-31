@@ -19,6 +19,7 @@ type RateLimit struct {
 }
 
 type HTTP struct {
+	MaxStorageBytes                int64
 	PublicOrigin                   string
 	Address                        string
 	TrustedProxies                 []string
@@ -52,7 +53,7 @@ func Defaults() Config {
 			RateLimitMaxKeys: 10000, RateLimitCleanupInterval: time.Minute, RateLimitMaxAge: 15 * time.Minute,
 			Address: ":8080", TrustedProxies: []string{"127.0.0.1", "::1"},
 			ReadHeaderTimeout: 10 * time.Second, TransferTimeout: 30 * time.Minute, IdleTimeout: 60 * time.Second, ShutdownTimeout: 5 * time.Second,
-			MaxConcurrentUploads: 4, MaxUploadBytes: 2 << 30,
+			MaxConcurrentUploads: 4, MaxUploadBytes: 2 << 30, MaxStorageBytes: 20 << 30,
 			Global: RateLimit{10, 30}, Upload: RateLimit{1.0 / 12, 2}, Auth: RateLimit{1.0 / 6, 3}, Download: RateLimit{0.5, 10},
 		},
 		SessionDuration: 30 * 24 * time.Hour,
@@ -117,6 +118,13 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("MAX_UPLOAD_BYTES must be between 1 and 2^50")
 		}
 		cfg.HTTP.MaxUploadBytes = limit
+	}
+	if value := os.Getenv("MAX_STORAGE_BYTES"); value != "" {
+		limit, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || limit < 0 || limit > 1<<50 {
+			return Config{}, fmt.Errorf("MAX_STORAGE_BYTES must be between 0 and 2^50")
+		}
+		cfg.HTTP.MaxStorageBytes = limit
 	}
 	cfg.DiscordClientID = os.Getenv("DISCORD_CLIENT_ID")
 	cfg.DiscordClientSecret = os.Getenv("DISCORD_CLIENT_SECRET")

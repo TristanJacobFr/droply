@@ -20,8 +20,8 @@ type testRepository struct {
 	remove   func(uuid.UUID, time.Time) (bool, error)
 }
 
-func (r testRepository) CreatePending(_ context.Context, id uuid.UUID, name string, deadline time.Time) error {
-	return r.pending(id, name, deadline)
+func (r testRepository) CreatePending(_ context.Context, id uuid.UUID, name string, deadline time.Time, maxBytes, storageLimit int64) (int64, error) {
+	return maxBytes, r.pending(id, name, deadline)
 }
 func (r testRepository) CompleteUpload(_ context.Context, id uuid.UUID, owner *string, expires time.Time, size int64, now time.Time) error {
 	return r.complete(id, owner, expires, size, now)

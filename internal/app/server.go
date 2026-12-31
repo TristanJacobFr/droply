@@ -19,7 +19,7 @@ func RunServer(ctx context.Context, stopSignals context.CancelFunc, cfg config.C
 	if err := cfg.ValidateServer(); err != nil {
 		return err
 	}
-	deps, err := open(cfg)
+	deps, err := open(ctx, cfg)
 	if err != nil {
 		return err
 	}

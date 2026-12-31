@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"errors"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 )
 
@@ -84,8 +85,57 @@ func TestMigrationNormalizesLegacyTimeOffsets(t *testing.T) {
 
 func createReady(ctx context.Context, repo *FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
 	now := time.Now()
-	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+	if _, err := repo.CreatePending(ctx, id, name, now.Add(time.Hour), 2<<30, 0); err != nil {
 		return err
 	}
 	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)
+}
+
+func TestStorageQuotaReservationsAndLegacyBackfill(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repo := NewFileRepository(db)
+	now := time.Now()
+	legacy := uuid.NewV4()
+	if _, err := db.Exec("INSERT INTO files (fileId, name, expiresAt) VALUES (?, ?, ?)", legacy, "legacy", timestamp(now.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.BackfillLegacySizes(ctx, func(_ context.Context, id uuid.UUID) (int64, error) {
+		if id != legacy {
+			t.Fatalf("unexpected id %s", id)
+		}
+		return 3, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first, second := uuid.NewV4(), uuid.NewV4()
+	if reserved, err := repo.CreatePending(ctx, first, "first", now.Add(time.Hour), 5, 10); err != nil || reserved != 5 {
+		t.Fatalf("first: %d %v", reserved, err)
+	}
+	if reserved, err := repo.CreatePending(ctx, second, "second", now.Add(time.Hour), 5, 10); err != nil || reserved != 2 {
+		t.Fatalf("second: %d %v", reserved, err)
+	}
+	if _, err := repo.CreatePending(ctx, uuid.NewV4(), "full", now.Add(time.Hour), 5, 10); !errors.Is(err, files.ErrQuotaExceeded) {
+		t.Fatalf("full: %v", err)
+	}
+	if err := repo.CompleteUpload(ctx, first, nil, now.Add(time.Hour), 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := repo.ExpirePending(ctx, second, now); err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	if removed, err := repo.DeleteExpired(ctx, second, now); err != nil || !removed {
+		t.Fatalf("delete: %v %v", removed, err)
+	}
+	var usage int64
+	if err := db.QueryRow("SELECT bytes FROM storage_usage WHERE id = 1").Scan(&usage); err != nil || usage != 4 {
+		t.Fatalf("usage=%d err=%v", usage, err)
+	}
 }

@@ -127,7 +127,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 
 func createReady(ctx context.Context, repo *sqlite.FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
 	now := time.Now()
-	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+	if _, err := repo.CreatePending(ctx, id, name, now.Add(time.Hour), 2<<30, 0); err != nil {
 		return err
 	}
 	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)

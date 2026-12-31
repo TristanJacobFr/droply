@@ -114,6 +114,8 @@ func uploadError(c *gin.Context, err error, malformed bool) {
 	switch {
 	case errors.Is(err, files.ErrTooLarge), errors.As(err, &maxBytes):
 		respondError(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "file exceeds the upload limit")
+	case errors.Is(err, files.ErrQuotaExceeded):
+		respondError(c, http.StatusInsufficientStorage, "STORAGE_QUOTA_EXCEEDED", "Storage quota exceeded")
 	case errors.Is(err, files.ErrInvalidTTL):
 		respondError(c, http.StatusBadRequest, "INVALID_DURATION", "invalid duration")
 	case errors.Is(err, files.ErrInvalidName):

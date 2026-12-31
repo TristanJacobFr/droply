@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
@@ -19,7 +21,7 @@ type dependencies struct {
 	identity *identity.Service
 }
 
-func open(cfg config.Config) (*dependencies, error) {
+func open(ctx context.Context, cfg config.Config) (*dependencies, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
@@ -31,9 +33,19 @@ func open(cfg config.Config) (*dependencies, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
+	repo := sqlite.NewFileRepository(db)
+	storage := local.New(cfg.StoragePath())
+	missing, err := repo.BackfillLegacySizes(ctx, storage.Stat)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("backfill legacy file sizes: %w", err)
+	}
+	if missing > 0 {
+		slog.Warn("legacy files missing content", "count", missing)
+	}
 	return &dependencies{
 		db:       db,
-		files:    files.NewService(sqlite.NewFileRepository(db), local.New(cfg.StoragePath()), files.Policy{MaxUploadBytes: cfg.HTTP.MaxUploadBytes, PendingTTL: cfg.HTTP.TransferTimeout + time.Hour}),
+		files:    files.NewService(repo, storage, files.Policy{MaxUploadBytes: cfg.HTTP.MaxUploadBytes, MaxStorageBytes: cfg.HTTP.MaxStorageBytes, PendingTTL: cfg.HTTP.TransferTimeout + time.Hour}),
 		identity: identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration),
 	}, nil
 }

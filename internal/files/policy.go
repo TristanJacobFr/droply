@@ -8,7 +8,8 @@ import (
 )
 
 type Policy struct {
-	MaxUploadBytes int64
+	MaxUploadBytes  int64
+	MaxStorageBytes int64
 	// PendingTTL must exceed the maximum duration of a transfer.
 	PendingTTL time.Duration
 }

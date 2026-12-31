@@ -21,15 +21,20 @@ func (s *Service) StageUpload(ctx context.Context, name string, content io.Reade
 		return PendingUpload{}, err
 	}
 	id := uuid.NewV4()
-	if err := s.repository.CreatePending(ctx, id, name, time.Now().Add(s.policy.PendingTTL)); err != nil {
+	reserved, err := s.repository.CreatePending(ctx, id, name, time.Now().Add(s.policy.PendingTTL), s.policy.MaxUploadBytes, s.policy.MaxStorageBytes)
+	if err != nil {
 		return PendingUpload{}, err
 	}
-	reader := &uploadReader{reader: content, remaining: s.policy.MaxUploadBytes}
+	limitErr := ErrTooLarge
+	if reserved < s.policy.MaxUploadBytes {
+		limitErr = ErrQuotaExceeded
+	}
+	reader := &uploadReader{reader: content, remaining: reserved, limitErr: limitErr}
 	staged := PendingUpload{id: id}
 	if err := s.storage.Save(ctx, id, reader); err != nil {
 		return PendingUpload{}, errors.Join(err, s.AbortUpload(ctx, staged))
 	}
-	staged.size = s.policy.MaxUploadBytes - reader.remaining
+	staged.size = reserved - reader.remaining
 	return staged, nil
 }
 
@@ -68,6 +73,7 @@ func (s *Service) AbortUpload(ctx context.Context, staged PendingUpload) error {
 type uploadReader struct {
 	reader    io.Reader
 	remaining int64
+	limitErr  error
 }
 
 func (r *uploadReader) Read(p []byte) (int, error) {
@@ -75,7 +81,7 @@ func (r *uploadReader) Read(p []byte) (int, error) {
 		var extra [1]byte
 		n, err := r.reader.Read(extra[:])
 		if n > 0 {
-			return 0, ErrTooLarge
+			return 0, r.limitErr
 		}
 		return 0, err
 	}

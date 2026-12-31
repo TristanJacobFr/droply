@@ -18,13 +18,37 @@ func NewFileRepository(db *sql.DB) *FileRepository {
 	return &FileRepository{db: db}
 }
 
-func (r *FileRepository) CreatePending(ctx context.Context, id uuid.UUID, name string, deadline time.Time) error {
-	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, expiresAt, state) VALUES (?, ?, ?, 'pending')", id, name, timestamp(deadline))
-	return err
+// Reserve capacity before writing. The immediate transaction serializes admissions,
+// including across multiple processes sharing the database.
+func (r *FileRepository) CreatePending(ctx context.Context, id uuid.UUID, name string, deadline time.Time, maxBytes, storageLimit int64) (int64, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	reserve := maxBytes
+	if storageLimit > 0 {
+		var used int64
+		// Older unknown sizes are conservatively charged the previous 2 GiB limit.
+		if err := tx.QueryRowContext(ctx, "SELECT bytes FROM storage_usage WHERE id = 1").Scan(&used); err != nil {
+			return 0, err
+		}
+		reserve = min(maxBytes, storageLimit-used)
+		if reserve <= 0 {
+			return 0, files.ErrQuotaExceeded
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO files (fileId, name, expiresAt, state, size) VALUES (?, ?, ?, 'pending', ?)", id, name, timestamp(deadline), reserve); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return reserve, nil
 }
 
 func (r *FileRepository) CompleteUpload(ctx context.Context, id uuid.UUID, authorID *string, expiresAt time.Time, size int64, now time.Time) error {
-	result, err := r.db.ExecContext(ctx, "UPDATE files SET author_id = ?, expiresAt = ?, size = ?, state = 'ready' WHERE fileId = ? AND state = 'pending' AND expiresAt > ?", authorID, timestamp(expiresAt), size, id, timestamp(now))
+	result, err := r.db.ExecContext(ctx, "UPDATE files SET author_id = ?, expiresAt = ?, size = ?, state = 'ready' WHERE fileId = ? AND state = 'pending' AND expiresAt > ? AND size >= ?", authorID, timestamp(expiresAt), size, id, timestamp(now), size)
 	if err != nil {
 		return err
 	}

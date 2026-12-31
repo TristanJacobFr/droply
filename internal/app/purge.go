@@ -9,7 +9,7 @@ import (
 )
 
 func RunPurge(ctx context.Context, cfg config.Config) error {
-	deps, err := open(cfg)
+	deps, err := open(ctx, cfg)
 	if err != nil {
 		return err
 	}

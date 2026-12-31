@@ -17,7 +17,7 @@ import (
 func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.DataDir = t.TempDir()
-	deps, err := open(cfg)
+	deps, err := open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 
 func createReady(ctx context.Context, repo *sqlite.FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
 	now := time.Now()
-	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+	if _, err := repo.CreatePending(ctx, id, name, now.Add(time.Hour), 2<<30, 0); err != nil {
 		return err
 	}
 	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)
