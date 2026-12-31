@@ -6,6 +6,8 @@ long it should be available, and share the download link with anyone.
 You can use Droply without an account or sign in with Discord to manage your
 own uploads.
 
+Try Droply on the [demo site](https://droply-dev.duckdns.org/).
+
 ## Features
 
 - Share files up to 2 GiB by default.
@@ -132,8 +134,9 @@ go test -race ./...
 go vet ./...
 ```
 
-The website is included in the Go binary, so you only need one server to run
-the website and API.
+The current website is temporary and is included in the Go binary for now.
+In the future, the website will be hosted separately from the API and will
+no longer be included in the binary.
 
 ## Deployment
 
