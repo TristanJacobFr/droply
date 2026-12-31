@@ -6,7 +6,7 @@ long it should be available, and share the download link with anyone.
 You can use Droply without an account or sign in with Discord to manage your
 own uploads.
 
-Try Droply on the [demo site](https://droply-dev.duckdns.org/).
+Try Droply on the [demo site](https://droply-dev.duckdns.org/)(The demo site has a limit of **20Go** in total).
 
 ## Features
 
@@ -137,16 +137,3 @@ go vet ./...
 The current website is temporary and is included in the Go binary for now.
 In the future, the website will be hosted separately from the API and will
 no longer be included in the binary.
-
-## Deployment
-
-The GitHub workflow runs tests and builds Linux ARM64 binaries when a version
-tag is pushed. It also checks that the server is running after deployment. If
-you use a different port, set the GitHub variable `DROPLY_HEALTH_URL` to the
-server's `/healthz` URL.
-
-Keep a backup of the database and uploaded files before upgrading. Database
-updates are applied automatically on startup. If you need to return to an
-older version, restore the matching data backup as well.
-
-Update `internal/web/VERSION` before releasing a new version.
