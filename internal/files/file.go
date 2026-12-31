@@ -11,6 +11,7 @@ type Metadata struct {
 	Name      string
 	ExpiresAt time.Time
 	Author    string
+	OwnerID   *string
 	// Size is absent for files uploaded before size became persisted.
 	Size *int64
 }

@@ -24,6 +24,7 @@ type FileService interface {
 	FileInfo(context.Context, uuid.UUID) (files.Info, error)
 	GetFileByID(context.Context, uuid.UUID) (files.File, error)
 	ListByAuthorID(context.Context, string, files.PageRequest) (files.Page, error)
+	DeleteOwned(context.Context, uuid.UUID, string) (bool, error)
 }
 
 type AuthService interface {
@@ -147,7 +148,8 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 		api.POST("/auth/logout", middleware.ProtectSessionWrites(cfg.PublicOrigin), authHandler.logout)
 		api.GET("/me/files", middleware.RequireAuth(accounts), fileHandler.MyFiles)
 		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), middleware.ProtectSessionWrites(cfg.PublicOrigin), middleware.OptionalAuth(accounts), fileHandler.Upload)
-		api.GET("/files/:fileId", fileHandler.FileInfo)
+		api.GET("/files/:fileId", middleware.OptionalAuth(accounts), fileHandler.FileInfo)
+		api.DELETE("/files/:fileId", middleware.ProtectSessionWrites(cfg.PublicOrigin), middleware.RequireAuth(accounts), fileHandler.DeleteOwned)
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), fileHandler.Download)
 	}
 	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)

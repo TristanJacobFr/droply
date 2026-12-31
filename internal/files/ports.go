@@ -11,6 +11,9 @@ type Repository interface {
 	CreatePending(ctx context.Context, id uuid.UUID, name string, deadline time.Time, maxBytes, storageLimit int64) (int64, error)
 	CompleteUpload(ctx context.Context, id uuid.UUID, authorID *string, expiresAt time.Time, size int64, now time.Time) error
 	ExpirePending(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
+	// ClaimDeletion atomically checks ownership and revokes access. A nil owner
+	// denotes administrative access. False means an in-flight upload is scheduled for cleanup.
+	ClaimDeletion(ctx context.Context, id uuid.UUID, ownerID *string, now time.Time) (bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (Metadata, error)
 	ListByAuthorID(ctx context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error)
 	ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error)

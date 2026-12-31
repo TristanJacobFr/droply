@@ -63,7 +63,7 @@ func (r *FileRepository) CompleteUpload(ctx context.Context, id uuid.UUID, autho
 }
 
 func (r *FileRepository) ExpirePending(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
-	result, err := r.db.ExecContext(ctx, "UPDATE files SET state = 'deleting', expiresAt = ? WHERE fileId = ? AND state = 'pending'", timestamp(now), id)
+	result, err := r.db.ExecContext(ctx, "UPDATE files SET state = 'deleting', expiresAt = min(expiresAt, ?) WHERE fileId = ? AND state IN ('pending', 'deleting')", timestamp(now), id)
 	if err != nil {
 		return false, err
 	}
@@ -85,6 +85,22 @@ func (r *FileRepository) ExpirePending(ctx context.Context, id uuid.UUID, now ti
 	return state == "deleting", nil
 }
 
+// A pending upload has an active writer. Revoke its publication immediately
+// but leave the original deadline so cleanup cannot race a stalled writer.
+func (r *FileRepository) ClaimDeletion(ctx context.Context, id uuid.UUID, ownerID *string, now time.Time) (bool, error) {
+	var immediate bool
+	err := r.db.QueryRowContext(ctx, `
+  UPDATE files SET state = 'deleting',
+   expiresAt = CASE WHEN state = 'ready' THEN min(expiresAt, ?) ELSE expiresAt END
+  WHERE fileId = ? AND (? IS NULL OR author_id = ?)
+  RETURNING expiresAt <= ?
+ `, timestamp(now), id, ownerID, ownerID, timestamp(now)).Scan(&immediate)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, files.ErrNotFound
+	}
+	return immediate, err
+}
+
 func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metadata, error) {
 	var metadata files.Metadata
 	err := r.db.QueryRowContext(ctx, `
@@ -94,11 +110,11 @@ func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metad
 				WHEN accounts.id IS NULL THEN 'Compte supprimé'
 				ELSE accounts.display_name
 			END,
-			files.expiresAt, files.size
+			files.expiresAt, files.size, files.author_id
 		FROM files
 		LEFT JOIN accounts ON accounts.id = files.author_id
 		WHERE files.fileId = ? AND files.state = 'ready'
-	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt, &metadata.Size)
+	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt, &metadata.Size, &metadata.OwnerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return files.Metadata{}, files.ErrNotFound
 	}

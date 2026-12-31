@@ -62,10 +62,7 @@ func (s *Service) AbortUpload(ctx context.Context, staged PendingUpload) error {
 	if !claimed {
 		return nil
 	} // Already completed or removed.
-	if err := s.storage.Delete(ctx, staged.id); err != nil {
-		return fmt.Errorf("remove incomplete upload %s: %w", staged.id, err)
-	}
-	_, err = s.repository.DeleteExpired(ctx, staged.id, now)
+	_, err = s.removeExpired(ctx, staged.id, now)
 	return err
 }
 

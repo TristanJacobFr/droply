@@ -3,7 +3,6 @@ package files
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 )
 
@@ -24,13 +23,9 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 		}
 		for _, id := range ids {
 			after = id.String()
-			if err := s.storage.Delete(ctx, id); err != nil {
-				failures = errors.Join(failures, fmt.Errorf("delete content %s: %w", id, err))
-				continue
-			}
-			removed, err := s.repository.DeleteExpired(ctx, id, cutoff)
+			removed, err := s.removeExpired(ctx, id, cutoff)
 			if err != nil {
-				failures = errors.Join(failures, fmt.Errorf("delete metadata %s: %w", id, err))
+				failures = errors.Join(failures, err)
 				continue
 			}
 			if removed {

@@ -1,6 +1,7 @@
 const status = document.getElementById("file-status");
 const details = document.getElementById("file-details");
 const downloadButton = document.getElementById("download-button");
+const deleteButton = document.getElementById("delete-file-button");
 const fileId = new URLSearchParams(window.location.search).get("id");
 const apiUrl = "/api/v1";
 
@@ -27,6 +28,24 @@ async function loadFile() {
     downloadButton.href = `${apiUrl}/download/${encodeURIComponent(fileId)}`;
     details.hidden = false;
     downloadButton.hidden = false;
+    deleteButton.hidden = !file.canDelete;
+    deleteButton.onclick = async () => {
+      deleteButton.disabled = true;
+      try {
+        if (await window.droplyDeleteFile(fileId, file.name)) {
+          details.hidden = true;
+          downloadButton.hidden = true;
+          deleteButton.hidden = true;
+          status.textContent = "Fichier supprimé.";
+          status.dataset.error = "false";
+        }
+      } catch (error) {
+        status.textContent = error.message;
+        status.dataset.error = "true";
+      } finally {
+        deleteButton.disabled = false;
+      }
+    };
     status.textContent = "";
 	document.title = `${file.name} · Droply`
   } catch (error) {

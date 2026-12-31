@@ -181,3 +181,20 @@ button, input { font: inherit; }
   .upload-card { padding: 24px 20px; }
   .duration-options { grid-template-columns: 1fr; }
 }
+
+.danger-button {
+  padding: 9px 13px;
+  border: 1px solid #e6aaa6;
+  border-radius: 8px;
+  color: #b42318;
+  background: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.danger-button:hover { background: #fff3f2; }
+.danger-button:disabled { opacity: 0.65; cursor: wait; }
+.danger-button:focus-visible { outline: 3px solid #e6aaa6; outline-offset: 2px; }
+.file-delete-button { margin-top: 12px; width: 100%; }
+.my-files-list li { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.my-files-list li > div { min-width: 0; }

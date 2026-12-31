@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
+	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,7 +39,10 @@ func (h *FileHandler) FileInfo(c *gin.Context) {
 		fileError(c, err)
 		return
 	}
+	account, authenticated := middleware.Principal(c)
+	canDelete := authenticated && info.OwnerID != nil && *info.OwnerID == account.ID
 	c.JSON(http.StatusOK, gin.H{
+		"canDelete": canDelete,
 		"name":      info.Name,
 		"size":      info.Size,
 		"author":    info.Author,

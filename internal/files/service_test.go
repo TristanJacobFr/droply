@@ -29,6 +29,9 @@ func (r testRepository) CompleteUpload(_ context.Context, id uuid.UUID, owner *s
 func (r testRepository) ExpirePending(_ context.Context, id uuid.UUID, now time.Time) (bool, error) {
 	return r.expire(id, now)
 }
+func (r testRepository) ClaimDeletion(_ context.Context, id uuid.UUID, ownerID *string, now time.Time) (bool, error) {
+	panic("unexpected deletion")
+}
 func (r testRepository) GetByID(_ context.Context, id uuid.UUID) (Metadata, error) { return r.get(id) }
 func (r testRepository) ListByAuthorID(_ context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error) {
 	return r.list(authorID, now, request)

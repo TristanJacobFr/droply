@@ -34,7 +34,28 @@ async function loadMyFiles() {
         dateStyle: "medium",
         timeStyle: "short",
       })}`;
-      item.append(link, expiration);
+      const description = document.createElement("div");
+      description.append(link, expiration);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger-button";
+      remove.textContent = "Supprimer";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          if (await window.droplyDeleteFile(file.fileId, file.name)) {
+            item.remove();
+            status.textContent = list.children.length ? "Fichier supprimé." : "Aucun fichier sur cette page.";
+            status.dataset.error = "false";
+          }
+        } catch (error) {
+          status.textContent = error.message;
+          status.dataset.error = "true";
+        } finally {
+          remove.disabled = false;
+        }
+      });
+      item.append(description, remove);
       list.append(item);
     }
     list.hidden = false;
