@@ -51,6 +51,9 @@ jobs:
           go build -mod=readonly -trimpath -ldflags="-s -w" \
             -o build/droply-purge ./cmd/purge
 
+          go build -mod=readonly -trimpath -ldflags="-s -w" \
+            -o build/droply-account-role ./cmd/account-role
+
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -71,7 +74,7 @@ jobs:
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -P "$VPS_PORT" \
-            build/droply build/droply-purge \
+            build/droply build/droply-purge build/droply-account-role \
             "$VPS_USER@$VPS_HOST:/opt/droply/staging/"
 
       - name: Deploy
@@ -93,7 +96,7 @@ jobs:
 
           cd /opt/droply
 
-          for binary in droply droply-purge; do
+          for binary in droply droply-purge droply-account-role; do
             if [ -f "bin/$binary" ]; then
               cp "bin/$binary" "bin/$binary.previous"
             fi

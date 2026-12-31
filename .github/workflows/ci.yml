@@ -40,3 +40,4 @@ jobs:
         run: |
           go build -mod=readonly -trimpath -o /tmp/droply ./cmd/server
           go build -mod=readonly -trimpath -o /tmp/droply-purge ./cmd/purge
+          go build -mod=readonly -trimpath -o /tmp/droply-account-role ./cmd/account-role

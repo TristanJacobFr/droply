@@ -56,3 +56,18 @@ func authenticate(resolver SessionResolver, required bool) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// RequireAdmin runs after RequireAuth so permissions are resolved from the
+// current persisted role on every request.
+func RequireAdmin(c *gin.Context) {
+	account, ok := Principal(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated", "code": "AUTH_REQUIRED"})
+		return
+	}
+	if !account.IsAdmin() {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Administrator access required", "code": "FORBIDDEN"})
+		return
+	}
+	c.Next()
+}
