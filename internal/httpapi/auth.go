@@ -108,7 +108,7 @@ func (h *Handler) callback(c *gin.Context) {
 		}
 		return
 	}
-	h.setCookie(c, "session", session, int(identity.SessionDuration.Seconds()))
+	h.setCookie(c, "session", session, int(h.sessionDuration.Seconds()))
 	if returnTo != "" {
 		c.Redirect(http.StatusFound, returnTo)
 		return

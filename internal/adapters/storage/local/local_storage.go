@@ -8,15 +8,15 @@ import (
 	"uuid"
 )
 
-type LocalStorage struct{}
+type LocalStorage struct{ root string }
 
-const filePath = "data/files"
+func New(root string) *LocalStorage { return &LocalStorage{root: root} }
 
-func (LocalStorage) Save(ctx context.Context, id uuid.UUID, content io.Reader) error {
-	if err := os.MkdirAll(filePath, 0755); err != nil {
+func (s LocalStorage) Save(ctx context.Context, id uuid.UUID, content io.Reader) error {
+	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filePath, ".upload-*")
+	tmp, err := os.CreateTemp(s.root, ".upload-*")
 	if err != nil {
 		return err
 	}
@@ -31,14 +31,14 @@ func (LocalStorage) Save(ctx context.Context, id uuid.UUID, content io.Reader) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(filePath, id.String()))
+	return os.Rename(tmp.Name(), filepath.Join(s.root, id.String()))
 }
 
-func (LocalStorage) Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, int64, error) {
+func (s LocalStorage) Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	f, err := os.Open(filepath.Join(filePath, id.String()))
+	f, err := os.Open(filepath.Join(s.root, id.String()))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -50,11 +50,11 @@ func (LocalStorage) Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, int6
 	return f, info.Size(), nil
 }
 
-func (LocalStorage) Delete(ctx context.Context, id uuid.UUID) error {
+func (s LocalStorage) Delete(ctx context.Context, id uuid.UUID) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return os.Remove(filepath.Join(filePath, id.String()))
+	return os.Remove(filepath.Join(s.root, id.String()))
 }
 
 type contextReader struct {

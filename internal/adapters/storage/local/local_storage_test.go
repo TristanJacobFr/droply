@@ -5,16 +5,15 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"uuid"
 )
 
 func TestLocalStorageSaveOpenDelete(t *testing.T) {
-	t.Chdir(t.TempDir())
+	root := t.TempDir()
 	id := uuid.NewV4()
-	storage := LocalStorage{}
+	storage := New(root)
 	if err := storage.Save(context.Background(), id, strings.NewReader("hello droply")); err != nil {
 		t.Fatal(err)
 	}
@@ -40,13 +39,13 @@ type failingReader struct{ err error }
 func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
 func TestLocalStorageRemovesTemporaryFileOnCopyFailure(t *testing.T) {
-	t.Chdir(t.TempDir())
+	root := t.TempDir()
 	id := uuid.NewV4()
 	copyErr := errors.New("source read failed")
-	if err := (LocalStorage{}).Save(context.Background(), id, failingReader{err: copyErr}); !errors.Is(err, copyErr) {
+	if err := New(root).Save(context.Background(), id, failingReader{err: copyErr}); !errors.Is(err, copyErr) {
 		t.Fatalf("save error = %v", err)
 	}
-	entries, err := os.ReadDir(filepath.Join("data", "files"))
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}

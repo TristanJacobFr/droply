@@ -12,11 +12,16 @@ import (
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
+	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 )
 
 func main() {
-	localstorage := new(local.LocalStorage)
-	db, err := sqlite.Open("data/droply.db")
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	localstorage := local.New(cfg.StoragePath())
+	db, err := sqlite.Open(cfg.DatabasePath())
 	if err != nil {
 		log.Fatalf("Unable to open db: %v", err)
 	}

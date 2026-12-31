@@ -13,6 +13,7 @@ import (
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
+	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 )
@@ -63,7 +64,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	router := NewRouter(ctx, files.NewService(fileRepo, new(local.LocalStorage)), identity.NewService(accounts), nil, false)
+	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir())), identity.NewService(accounts, identity.SessionDuration), nil, config.Defaults().HTTP, identity.SessionDuration)
 	request := func(cookie string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files", nil)

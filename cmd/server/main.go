@@ -2,106 +2,25 @@ package main
 
 import (
 	"context"
-	"errors"
-	"log"
-	"net"
-	"net/http"
-	"net/url"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/oauth/discord"
-	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
-	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
-	"github.com/TristanJacobFr/DroplyBackend/internal/files"
-	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi"
-	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
-	"github.com/joho/godotenv"
+	"github.com/TristanJacobFr/DroplyBackend/internal/app"
+	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 )
 
 func main() {
-	godotenv.Load()
-
-	clientID := os.Getenv("DISCORD_CLIENT_ID")
-	clientSecret := os.Getenv("DISCORD_CLIENT_SECRET")
-	redirectURL := os.Getenv("DISCORD_REDIRECT_URI")
-	redirect, err := url.Parse(redirectURL)
-	if clientID == "" || clientSecret == "" || err != nil || redirect.Host == "" || redirect.Path != "/auth/callback/discord/" || (redirect.Scheme != "http" && redirect.Scheme != "https") {
-		log.Fatal("Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_REDIRECT_URI")
-	}
-
-	localstorage := new(local.LocalStorage)
-	if err := os.MkdirAll("data", 0755); err != nil {
-		log.Fatalf("Unable to create the data directory: %v", err)
-	}
-	db, err := sqlite.Open("data/droply.db")
-
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal("Unable to start the DB")
+		slog.Error("configuration", "error", err)
+		os.Exit(1)
 	}
-	defer db.Close()
-	if err := sqlite.Migrate(db); err != nil {
-		log.Fatalf("Unable to migrate the DB: %v", err)
-	}
-
-	files := files.NewService(sqlite.NewFileRepository(db), localstorage)
-	accounts := identity.NewService(sqlite.NewAccountRepository(db))
-	providers := []identity.Provider{discord.New(clientID, clientSecret, redirectURL)}
-
-	ctx, stop := signal.NotifyContext(
-		context.Background(),
-		os.Interrupt,
-		syscall.SIGTERM,
-	)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	addr := ":8080"
-	if port := os.Getenv("PORT"); port != "" {
-		addr = ":" + port
+	if err := app.RunServer(ctx, stop, cfg); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
 	}
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	server := &http.Server{
-		Handler:           httpapi.NewRouter(ctx, files, accounts, providers, redirect.Scheme == "https"),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	log.Printf("Listening and serving HTTP on %s", listener.Addr())
-	if err := serve(ctx, stop, server, listener); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func serve(ctx context.Context, stopSignals context.CancelFunc, server *http.Server, listener net.Listener) error {
-	serverDone := make(chan error, 1)
-	go func() {
-		serverDone <- server.Serve(listener)
-	}()
-
-	select {
-	case err := <-serverDone:
-		return err
-	case <-ctx.Done():
-		// Restore the default signal behavior so a second Ctrl-C can force exit.
-		stopSignals()
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	shutdownErr := server.Shutdown(shutdownCtx)
-	if shutdownErr != nil {
-		_ = server.Close()
-	}
-	serveErr := <-serverDone
-	if shutdownErr != nil {
-		return shutdownErr
-	}
-	if errors.Is(serveErr, http.ErrServerClosed) {
-		return nil
-	}
-	return serveErr
 }

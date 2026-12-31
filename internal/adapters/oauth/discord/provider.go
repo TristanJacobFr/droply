@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"golang.org/x/oauth2"
@@ -15,11 +16,13 @@ const userURL = "https://discord.com/api/v10/users/@me"
 type Provider struct {
 	oauth   oauth2.Config
 	userURL string
+	timeout time.Duration
 }
 
-func New(clientID, clientSecret, redirectURL string) *Provider {
+func New(clientID, clientSecret, redirectURL string, timeout time.Duration) *Provider {
 	return &Provider{
 		userURL: userURL,
+		timeout: timeout,
 		oauth: oauth2.Config{
 			ClientID:     clientID,
 			ClientSecret: clientSecret,
@@ -40,6 +43,8 @@ func (p *Provider) AuthCodeURL(state string) string {
 }
 
 func (p *Provider) Profile(ctx context.Context, code string) (identity.Profile, error) {
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
 	token, err := p.oauth.Exchange(ctx, code)
 	if err != nil {
 		return identity.Profile{}, fmt.Errorf("%w: %v", identity.ErrExchange, err)

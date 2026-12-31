@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
@@ -13,44 +14,46 @@ import (
 )
 
 type Handler struct {
-	files         *files.Service
-	accounts      *identity.Service
-	providers     map[string]identity.Provider
-	secureCookies bool
+	files           *files.Service
+	accounts        *identity.Service
+	providers       map[string]identity.Provider
+	secureCookies   bool
+	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Service, providers []identity.Provider, secureCookies bool) *gin.Engine {
+func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Service, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration) *gin.Engine {
 	h := &Handler{
-		files:         files,
-		accounts:      accounts,
-		providers:     make(map[string]identity.Provider, len(providers)),
-		secureCookies: secureCookies,
+		files:           files,
+		accounts:        accounts,
+		providers:       make(map[string]identity.Provider, len(providers)),
+		secureCookies:   cfg.SecureCookies,
+		sessionDuration: sessionDuration,
 	}
 	for _, provider := range providers {
 		h.providers[provider.Name()] = provider
 	}
 
 	globalLimiter := middleware.NewRateLimiter(
-		rate.Limit(10),
-		30,
+		rate.Limit(cfg.Global.RequestsPerSecond),
+		cfg.Global.Burst,
 		10000,
 	)
 
 	uploadLimiter := middleware.NewRateLimiter(
-		rate.Every(12*time.Second),
-		2,
+		rate.Limit(cfg.Upload.RequestsPerSecond),
+		cfg.Upload.Burst,
 		10000,
 	)
 
 	authLimiter := middleware.NewRateLimiter(
-		rate.Every(6*time.Second),
-		3,
+		rate.Limit(cfg.Auth.RequestsPerSecond),
+		cfg.Auth.Burst,
 		10000,
 	)
 
 	downloadLimiter := middleware.NewRateLimiter(
-		rate.Every(2*time.Second),
-		10,
+		rate.Limit(cfg.Download.RequestsPerSecond),
+		cfg.Download.Burst,
 		10000,
 	)
 
@@ -67,10 +70,7 @@ func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Ser
 		c.Next()
 	})
 
-	if err := r.SetTrustedProxies([]string{
-		"127.0.0.1",
-		"::1",
-	}); err != nil {
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		panic(err)
 	}
 

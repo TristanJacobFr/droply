@@ -51,11 +51,12 @@ type Repository interface {
 }
 
 type Service struct {
-	repository Repository
+	repository      Repository
+	sessionDuration time.Duration
 }
 
-func NewService(repository Repository) *Service {
-	return &Service{repository: repository}
+func NewService(repository Repository, sessionDuration time.Duration) *Service {
+	return &Service{repository: repository, sessionDuration: sessionDuration}
 }
 
 func NewToken() (string, error) {
@@ -84,7 +85,7 @@ func (s *Service) SignIn(ctx context.Context, provider Provider, code string) (A
 	if err != nil {
 		return Account{}, "", fmt.Errorf("%w: %w", ErrCreateSession, err)
 	}
-	if err := s.repository.CreateSession(ctx, account.ID, tokenHash(token), time.Now().Add(SessionDuration)); err != nil {
+	if err := s.repository.CreateSession(ctx, account.ID, tokenHash(token), time.Now().Add(s.sessionDuration)); err != nil {
 		return Account{}, "", fmt.Errorf("%w: %w", ErrCreateSession, err)
 	}
 	return account, token, nil
