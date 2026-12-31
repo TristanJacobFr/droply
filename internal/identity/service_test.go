@@ -30,16 +30,18 @@ type testRepository struct {
 	delete func(string) error
 }
 
-func (r testRepository) UpsertIdentity(provider, providerID, displayName string) (Account, error) {
+func (r testRepository) UpsertIdentity(ctx context.Context, provider, providerID, displayName string) (Account, error) {
 	return r.upsert(provider, providerID, displayName)
 }
-func (r testRepository) CreateSession(accountID, tokenHash string, expiresAt time.Time) error {
+func (r testRepository) CreateSession(ctx context.Context, accountID, tokenHash string, expiresAt time.Time) error {
 	return r.create(accountID, tokenHash, expiresAt)
 }
-func (r testRepository) AccountBySession(tokenHash string) (Account, error) {
+func (r testRepository) AccountBySession(ctx context.Context, tokenHash string) (Account, error) {
 	return r.lookup(tokenHash)
 }
-func (r testRepository) DeleteSession(tokenHash string) error { return r.delete(tokenHash) }
+func (r testRepository) DeleteSession(ctx context.Context, tokenHash string) error {
+	return r.delete(tokenHash)
+}
 
 func TestSignIn(t *testing.T) {
 	provider := &testProvider{profile: Profile{ID: "provider-1", DisplayName: "Alice"}}
@@ -118,20 +120,20 @@ func TestSessionMethodsHashToken(t *testing.T) {
 		},
 	}
 	service := NewService(repo)
-	if got, err := service.AccountBySession(token); err != nil || got != want {
+	if got, err := service.AccountBySession(context.Background(), token); err != nil || got != want {
 		t.Fatalf("account=%+v err=%v", got, err)
 	}
-	if err := service.Logout(token); err != nil {
+	if err := service.Logout(context.Background(), token); err != nil {
 		t.Fatal(err)
 	}
 
 	repo.lookup = func(string) (Account, error) { return Account{}, lookupErr }
 	repo.delete = func(string) error { return deleteErr }
 	service = NewService(repo)
-	if _, err := service.AccountBySession(token); !errors.Is(err, lookupErr) {
+	if _, err := service.AccountBySession(context.Background(), token); !errors.Is(err, lookupErr) {
 		t.Fatalf("lookup error = %v", err)
 	}
-	if err := service.Logout(token); !errors.Is(err, deleteErr) {
+	if err := service.Logout(context.Background(), token); !errors.Is(err, deleteErr) {
 		t.Fatalf("logout error = %v", err)
 	}
 }

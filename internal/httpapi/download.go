@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"database/sql"
+	"errors"
 	"mime"
 	"net/http"
 	"uuid"
@@ -16,8 +16,8 @@ func (h Handler) getFile(c *gin.Context) (files.File, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file id"})
 		return files.File{}, false
 	}
-	storedFile, err := h.files.GetFileByID(id)
-	if err == sql.ErrNoRows {
+	storedFile, err := h.files.GetFileByID(c.Request.Context(), id)
+	if errors.Is(err, files.ErrNotFound) || errors.Is(err, files.ErrExpired) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
 		return files.File{}, false
 	}

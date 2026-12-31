@@ -1,6 +1,7 @@
 package local
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -14,10 +15,10 @@ func TestLocalStorageSaveOpenDelete(t *testing.T) {
 	t.Chdir(t.TempDir())
 	id := uuid.NewV4()
 	storage := LocalStorage{}
-	if err := storage.Save(id, strings.NewReader("hello droply")); err != nil {
+	if err := storage.Save(context.Background(), id, strings.NewReader("hello droply")); err != nil {
 		t.Fatal(err)
 	}
-	content, size, err := storage.Open(id)
+	content, size, err := storage.Open(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,10 +27,10 @@ func TestLocalStorageSaveOpenDelete(t *testing.T) {
 	if readErr != nil || closeErr != nil || size != int64(len(data)) || string(data) != "hello droply" {
 		t.Fatalf("content=%q size=%d readErr=%v closeErr=%v", data, size, readErr, closeErr)
 	}
-	if err := storage.Delete(id); err != nil {
+	if err := storage.Delete(context.Background(), id); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := storage.Open(id); !errors.Is(err, os.ErrNotExist) {
+	if _, _, err := storage.Open(context.Background(), id); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("open after delete = %v", err)
 	}
 }
@@ -42,7 +43,7 @@ func TestLocalStorageRemovesTemporaryFileOnCopyFailure(t *testing.T) {
 	t.Chdir(t.TempDir())
 	id := uuid.NewV4()
 	copyErr := errors.New("source read failed")
-	if err := (LocalStorage{}).Save(id, failingReader{err: copyErr}); !errors.Is(err, copyErr) {
+	if err := (LocalStorage{}).Save(context.Background(), id, failingReader{err: copyErr}); !errors.Is(err, copyErr) {
 		t.Fatalf("save error = %v", err)
 	}
 	entries, err := os.ReadDir(filepath.Join("data", "files"))

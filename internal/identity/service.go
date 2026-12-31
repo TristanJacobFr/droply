@@ -7,12 +7,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 )
 
 const SessionDuration = 30 * 24 * time.Hour
 
 var (
+	ErrInvalidSession = errors.New("invalid or expired session")
 	ErrExchange       = errors.New("exchange OAuth code")
 	ErrFetchProfile   = errors.New("fetch provider profile")
 	ErrInvalidProfile = errors.New("invalid provider profile")
@@ -42,10 +44,10 @@ type Provider interface {
 }
 
 type Repository interface {
-	UpsertIdentity(provider, providerID, displayName string) (Account, error)
-	CreateSession(accountID, tokenHash string, expiresAt time.Time) error
-	AccountBySession(tokenHash string) (Account, error)
-	DeleteSession(tokenHash string) error
+	UpsertIdentity(ctx context.Context, provider, providerID, displayName string) (Account, error)
+	CreateSession(ctx context.Context, accountID, tokenHash string, expiresAt time.Time) error
+	AccountBySession(ctx context.Context, tokenHash string) (Account, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
 type Service struct {
@@ -74,24 +76,24 @@ func (s *Service) SignIn(ctx context.Context, provider Provider, code string) (A
 	if err != nil {
 		return Account{}, "", err
 	}
-	account, err := s.repository.UpsertIdentity(provider.Name(), profile.ID, profile.DisplayName)
+	account, err := s.repository.UpsertIdentity(ctx, provider.Name(), profile.ID, profile.DisplayName)
 	if err != nil {
-		return Account{}, "", ErrSaveAccount
+		return Account{}, "", fmt.Errorf("%w: %w", ErrSaveAccount, err)
 	}
 	token, err := NewToken()
 	if err != nil {
-		return Account{}, "", ErrCreateSession
+		return Account{}, "", fmt.Errorf("%w: %w", ErrCreateSession, err)
 	}
-	if err := s.repository.CreateSession(account.ID, tokenHash(token), time.Now().Add(SessionDuration)); err != nil {
-		return Account{}, "", ErrCreateSession
+	if err := s.repository.CreateSession(ctx, account.ID, tokenHash(token), time.Now().Add(SessionDuration)); err != nil {
+		return Account{}, "", fmt.Errorf("%w: %w", ErrCreateSession, err)
 	}
 	return account, token, nil
 }
 
-func (s *Service) AccountBySession(token string) (Account, error) {
-	return s.repository.AccountBySession(tokenHash(token))
+func (s *Service) AccountBySession(ctx context.Context, token string) (Account, error) {
+	return s.repository.AccountBySession(ctx, tokenHash(token))
 }
 
-func (s *Service) Logout(token string) error {
-	return s.repository.DeleteSession(tokenHash(token))
+func (s *Service) Logout(ctx context.Context, token string) error {
+	return s.repository.DeleteSession(ctx, tokenHash(token))
 }

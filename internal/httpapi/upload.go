@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"database/sql"
 	"errors"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"net/http"
 	"time"
 
@@ -61,8 +61,8 @@ func (h Handler) Upload(c *gin.Context) {
 
 	var authorID *string
 	if session, err := c.Cookie("session"); err == nil && session != "" {
-		account, err := h.accounts.AccountBySession(session)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		account, err := h.accounts.AccountBySession(c.Request.Context(), session)
+		if err != nil && !errors.Is(err, identity.ErrInvalidSession) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to verify session"})
 			return
 		}
@@ -71,7 +71,7 @@ func (h Handler) Upload(c *gin.Context) {
 		}
 	}
 
-	fileId, err := h.files.RegisterNewFile(file.Filename, time.Now().Add(duration), authorID, source)
+	fileId, err := h.files.RegisterNewFile(c.Request.Context(), file.Filename, time.Now().Add(duration), authorID, source)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to save file"})
 		return

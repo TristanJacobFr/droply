@@ -29,17 +29,17 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	}
 
 	accounts := sqlite.NewAccountRepository(db)
-	owner, err := accounts.UpsertIdentity("discord", "owner", "Owner")
+	owner, err := accounts.UpsertIdentity(context.Background(), "discord", "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := accounts.UpsertIdentity("discord", "other", "Other")
+	other, err := accounts.UpsertIdentity(context.Background(), "discord", "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := "owner-session"
 	hash := sha256.Sum256([]byte(token))
-	if err := accounts.CreateSession(owner.ID, hex.EncodeToString(hash[:]), time.Now().Add(time.Hour)); err != nil {
+	if err := accounts.CreateSession(context.Background(), owner.ID, hex.EncodeToString(hash[:]), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -56,7 +56,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 		{uuid.NewV4(), "other.txt", &other.ID, time.Now().Add(time.Hour)},
 		{uuid.NewV4(), "anonymous.txt", nil, time.Now().Add(time.Hour)},
 	} {
-		if err := fileRepo.Create(entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
+		if err := fileRepo.Create(context.Background(), entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
 			t.Fatal(err)
 		}
 	}

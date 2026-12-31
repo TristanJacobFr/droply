@@ -122,7 +122,7 @@ func (h *Handler) me(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
 		return
 	}
-	account, err := h.accounts.AccountBySession(session)
+	account, err := h.accounts.AccountBySession(c.Request.Context(), session)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
 		return
@@ -132,7 +132,7 @@ func (h *Handler) me(c *gin.Context) {
 
 func (h *Handler) logout(c *gin.Context) {
 	if session, err := c.Cookie("session"); err == nil {
-		if err := h.accounts.Logout(session); err != nil {
+		if err := h.accounts.Logout(c.Request.Context(), session); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to end session"})
 			return
 		}

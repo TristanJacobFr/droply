@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"database/sql"
 	"errors"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -15,8 +15,8 @@ func (h Handler) MyFiles(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
 		return
 	}
-	account, err := h.accounts.AccountBySession(session)
-	if errors.Is(err, sql.ErrNoRows) {
+	account, err := h.accounts.AccountBySession(c.Request.Context(), session)
+	if errors.Is(err, identity.ErrInvalidSession) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
 		return
 	}
@@ -24,7 +24,7 @@ func (h Handler) MyFiles(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to verify session"})
 		return
 	}
-	files, err := h.files.ListByAuthorID(account.ID)
+	files, err := h.files.ListByAuthorID(c.Request.Context(), account.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to list files"})
 		return

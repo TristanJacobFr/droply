@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -53,7 +54,7 @@ func purge(db *sql.DB, localstorage *local.LocalStorage) (int, error) {
 
 	count := 0
 	for _, id := range ids {
-		err := localstorage.Delete(id)
+		err := localstorage.Delete(context.Background(), id)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return count, fmt.Errorf("delete file %s: %w", id, err)
 		}

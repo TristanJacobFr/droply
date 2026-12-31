@@ -1,7 +1,9 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"time"
 	"uuid"
 
@@ -16,14 +18,14 @@ func NewFileRepository(db *sql.DB) *FileRepository {
 	return &FileRepository{db: db}
 }
 
-func (r *FileRepository) Create(id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
-	_, err := r.db.Exec("INSERT INTO files (fileId, name, author_id, expiresAt) VALUES (?, ?, ?, ?)", id, name, authorID, expiresAt)
+func (r *FileRepository) Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
+	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, author_id, expiresAt) VALUES (?, ?, ?, ?)", id, name, authorID, expiresAt)
 	return err
 }
 
-func (r *FileRepository) GetByID(id uuid.UUID) (files.Metadata, error) {
+func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metadata, error) {
 	var metadata files.Metadata
-	err := r.db.QueryRow(`
+	err := r.db.QueryRowContext(ctx, `
 		SELECT files.fileId, files.name,
 			CASE
 				WHEN files.author_id IS NULL THEN 'Anonyme'
@@ -35,11 +37,14 @@ func (r *FileRepository) GetByID(id uuid.UUID) (files.Metadata, error) {
 		LEFT JOIN accounts ON accounts.id = files.author_id
 		WHERE files.fileId = ?
 	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return files.Metadata{}, files.ErrNotFound
+	}
 	return metadata, err
 }
 
-func (r *FileRepository) ListByAuthorID(authorID string, now time.Time) ([]files.Summary, error) {
-	rows, err := r.db.Query(`
+func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]files.Summary, error) {
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT fileId, name, expiresAt
 		FROM files
 		WHERE author_id = ? AND expiresAt > ?
