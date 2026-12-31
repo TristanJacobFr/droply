@@ -34,7 +34,7 @@ func (r *AccountRepository) UpsertIdentity(ctx context.Context, provider, provid
 }
 
 func (r *AccountRepository) CreateSession(ctx context.Context, accountID, tokenHash string, expiresAt time.Time) error {
-	_, err := r.db.ExecContext(ctx, "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)", tokenHash, accountID, expiresAt.UTC())
+	_, err := r.db.ExecContext(ctx, "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)", tokenHash, accountID, timestamp(expiresAt))
 	return err
 }
 
@@ -44,7 +44,7 @@ func (r *AccountRepository) AccountBySession(ctx context.Context, tokenHash stri
 		SELECT accounts.id, accounts.display_name, accounts.account_type
 		FROM sessions JOIN accounts ON accounts.id = sessions.account_id
 		WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-	`, tokenHash, time.Now().UTC()).Scan(&account.ID, &account.DisplayName, &account.AccountType)
+	`, tokenHash, timestamp(time.Now())).Scan(&account.ID, &account.DisplayName, &account.AccountType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return identity.Account{}, identity.ErrInvalidSession
 	}

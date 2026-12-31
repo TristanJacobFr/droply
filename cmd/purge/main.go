@@ -30,7 +30,7 @@ func main() {
 }
 
 func purge(db *sql.DB, localstorage *local.LocalStorage) (int, error) {
-	rows, err := db.Query("SELECT fileId FROM files WHERE expiresAt <= ?", time.Now())
+	rows, err := db.Query("SELECT fileId FROM files WHERE expiresAt <= ?", time.Now().UTC().Format("2006-01-02 15:04:05.000000000"))
 	if err != nil {
 		return 0, fmt.Errorf("list expired files: %w", err)
 	}

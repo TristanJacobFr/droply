@@ -19,7 +19,7 @@ func NewFileRepository(db *sql.DB) *FileRepository {
 }
 
 func (r *FileRepository) Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
-	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, author_id, expiresAt) VALUES (?, ?, ?, ?)", id, name, authorID, expiresAt)
+	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, author_id, expiresAt) VALUES (?, ?, ?, ?)", id, name, authorID, timestamp(expiresAt))
 	return err
 }
 
@@ -49,7 +49,7 @@ func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, no
 		FROM files
 		WHERE author_id = ? AND expiresAt > ?
 		ORDER BY expiresAt DESC, fileId DESC
-	`, authorID, now)
+	`, authorID, timestamp(now))
 	if err != nil {
 		return nil, err
 	}
