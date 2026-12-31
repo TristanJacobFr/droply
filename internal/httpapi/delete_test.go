@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
@@ -115,5 +117,66 @@ func TestOwnerDeletionRevokesAccessAndReleasesCapacity(t *testing.T) {
 	}
 	if got := request(http.MethodGet, "/api/v1/me/files", "owner", ""); got.Code != 200 || got.Body.String() != "[]" {
 		t.Fatalf("listing: %d %s", got.Code, got.Body)
+	}
+}
+
+type retryingStorage struct {
+	files.Storage
+	fail bool
+}
+
+func (s *retryingStorage) Delete(ctx context.Context, id uuid.UUID) error {
+	if s.fail {
+		return errors.New("storage unavailable")
+	}
+	return s.Storage.Delete(ctx, id)
+}
+
+func TestDeletionFailureIsRecoveredByPurge(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := sqlite.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := sqlite.NewAccountRepository(db).UpsertIdentity(ctx, "discord", "owner", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	storage := &retryingStorage{Storage: local.New(root)}
+	service := files.NewService(sqlite.NewFileRepository(db), storage, files.Policy{MaxUploadBytes: 100, MaxStorageBytes: 1000, PendingTTL: time.Hour})
+	staged, err := service.StageUpload(ctx, "retry.txt", strings.NewReader("retry"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := service.CompleteUpload(ctx, staged, &owner.ID, "1h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage.fail = true
+	if done, err := service.DeleteOwned(ctx, id, owner.ID); err == nil || done {
+		t.Fatalf("deletion: %v %v", done, err)
+	}
+	if _, err := service.GetFileByID(ctx, id); !errors.Is(err, files.ErrNotFound) {
+		t.Fatalf("deleted file remains available: %v", err)
+	}
+	var state string
+	var usage int64
+	if err := db.QueryRow("SELECT state,(SELECT bytes FROM storage_usage WHERE id=1) FROM files WHERE fileId=?", id).Scan(&state, &usage); err != nil || state != "deleting" || usage != 5 {
+		t.Fatalf("state=%s usage=%d err=%v", state, usage, err)
+	}
+	storage.fail = false
+	if count, err := service.PurgeExpired(ctx); err != nil || count != 1 {
+		t.Fatalf("purge: %d %v", count, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, id.String())); !os.IsNotExist(err) {
+		t.Fatalf("content: %v", err)
+	}
+	if err := db.QueryRow("SELECT bytes FROM storage_usage WHERE id=1").Scan(&usage); err != nil || usage != 0 {
+		t.Fatalf("usage=%d err=%v", usage, err)
 	}
 }

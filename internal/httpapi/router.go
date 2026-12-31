@@ -18,7 +18,6 @@ import (
 )
 
 type FileService interface {
-	AdminFileService
 	StageUpload(context.Context, string, io.Reader) (files.PendingUpload, error)
 	CompleteUpload(context.Context, files.PendingUpload, *string, string) (uuid.UUID, error)
 	AbortUpload(context.Context, files.PendingUpload) error
@@ -26,6 +25,11 @@ type FileService interface {
 	GetFileByID(context.Context, uuid.UUID) (files.File, error)
 	ListByAuthorID(context.Context, string, files.PageRequest) (files.Page, error)
 	DeleteOwned(context.Context, uuid.UUID, string) (bool, error)
+}
+
+type RouterFileService interface {
+	FileService
+	AdminFileService
 }
 
 type AuthService interface {
@@ -47,7 +51,7 @@ type AuthHandler struct {
 	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error, counters *metrics.Counters, overview AdminOverview) *gin.Engine {
+func NewRouter(ctx context.Context, fileService RouterFileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error, counters *metrics.Counters, overview AdminOverview) *gin.Engine {
 	adminHandler := &AdminHandler{files: fileService, overview: overview, counters: counters}
 	fileHandler := &FileHandler{files: fileService, maxUploadBytes: cfg.MaxUploadBytes, uploadSlots: make(chan struct{}, cfg.MaxConcurrentUploads)}
 	authHandler := &AuthHandler{
