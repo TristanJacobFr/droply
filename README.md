@@ -137,3 +137,11 @@ go vet ./...
 The current website is temporary and is included in the Go binary for now.
 In the future, the website will be hosted separately from the API and will
 no longer be included in the binary.
+
+## Use of AI
+
+AI was used to help with some technical choices and to save time during parts
+of the design and development of Droply.
+
+Its use was always supervised by a human. Every decision was made or approved
+by the project maintainer, who kept full responsibility for the project.
