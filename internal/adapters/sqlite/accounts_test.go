@@ -21,6 +21,7 @@ func TestAccountTypePersistence(t *testing.T) {
 	}
 
 	repo := sqlite.NewAccountRepository(db)
+	sessions := sqlite.NewSessionRepository(db)
 	account, err := repo.UpsertIdentity(context.Background(), "discord", "provider-id", "Alice")
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +29,7 @@ func TestAccountTypePersistence(t *testing.T) {
 	if account.AccountType != identity.AccountTypeUser {
 		t.Fatalf("new account type = %q, want user", account.AccountType)
 	}
-	if err := repo.CreateSession(context.Background(), account.ID, "session-hash", time.Now().Add(time.Hour)); err != nil {
+	if err := sessions.CreateSession(context.Background(), account.ID, "session-hash", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -42,7 +43,7 @@ func TestAccountTypePersistence(t *testing.T) {
 	if updated.ID != account.ID || updated.DisplayName != "Alice Updated" || updated.AccountType != "admin" {
 		t.Fatalf("unexpected updated account: %+v", updated)
 	}
-	fromSession, err := repo.AccountBySession(context.Background(), "session-hash")
+	fromSession, err := sessions.AccountBySession(context.Background(), "session-hash")
 	if err != nil {
 		t.Fatal(err)
 	}

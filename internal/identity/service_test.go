@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const testSessionDuration = 30 * 24 * time.Hour
+
 type testProvider struct {
 	profile Profile
 	err     error
@@ -62,14 +64,14 @@ func TestSignIn(t *testing.T) {
 		},
 		create: func(accountID, hash string, expiresAt time.Time) error {
 			createCalls++
-			if accountID != want.ID || expiresAt.Before(before.Add(SessionDuration)) || expiresAt.After(time.Now().Add(SessionDuration)) {
+			if accountID != want.ID || expiresAt.Before(before.Add(testSessionDuration)) || expiresAt.After(time.Now().Add(testSessionDuration)) {
 				t.Fatalf("incorrect session: account=%q expires=%s", accountID, expiresAt)
 			}
 			savedHash = hash
 			return nil
 		},
 	}
-	got, token, err := NewService(repo, SessionDuration).SignIn(context.Background(), provider, "authorization-code")
+	got, token, err := NewService(repo, repo, testSessionDuration).SignIn(context.Background(), provider, "authorization-code")
 	if err != nil || got != want || token == "" || savedHash != tokenHash(token) || savedHash == token || createCalls != 1 || provider.calls != 1 {
 		t.Fatalf("account=%+v token=%q hash=%q creates=%d profiles=%d err=%v", got, token, savedHash, createCalls, provider.calls, err)
 	}
@@ -82,23 +84,24 @@ func TestSignInErrors(t *testing.T) {
 		t.Fatal("saved identity after provider failure")
 		return Account{}, nil
 	}}
-	account, token, err := NewService(repo, SessionDuration).SignIn(context.Background(), provider, "authorization-code")
+	account, token, err := NewService(repo, repo, testSessionDuration).SignIn(context.Background(), provider, "authorization-code")
 	if account != (Account{}) || token != "" || !errors.Is(err, providerErr) {
 		t.Fatalf("provider failure: account=%+v token=%q err=%v", account, token, err)
 	}
 
 	provider.err = nil
+	provider.profile = Profile{ID: "provider-id", DisplayName: "Alice"}
 	saveErr := errors.New("database unavailable")
 	repo.upsert = func(string, string, string) (Account, error) { return Account{}, saveErr }
 	repo.create = func(string, string, time.Time) error { t.Fatal("created session after identity failure"); return nil }
-	account, token, err = NewService(repo, SessionDuration).SignIn(context.Background(), provider, "authorization-code")
+	account, token, err = NewService(repo, repo, testSessionDuration).SignIn(context.Background(), provider, "authorization-code")
 	if account != (Account{}) || token != "" || !errors.Is(err, ErrSaveAccount) {
 		t.Fatalf("identity failure: account=%+v token=%q err=%v", account, token, err)
 	}
 
 	repo.upsert = func(string, string, string) (Account, error) { return Account{ID: "account-1"}, nil }
 	repo.create = func(string, string, time.Time) error { return saveErr }
-	account, token, err = NewService(repo, SessionDuration).SignIn(context.Background(), provider, "authorization-code")
+	account, token, err = NewService(repo, repo, testSessionDuration).SignIn(context.Background(), provider, "authorization-code")
 	if account != (Account{}) || token != "" || !errors.Is(err, ErrCreateSession) {
 		t.Fatalf("session failure: account=%+v token=%q err=%v", account, token, err)
 	}
@@ -123,7 +126,7 @@ func TestSessionMethodsHashToken(t *testing.T) {
 			return nil
 		},
 	}
-	service := NewService(repo, SessionDuration)
+	service := NewService(repo, repo, testSessionDuration)
 	if got, err := service.AccountBySession(context.Background(), token); err != nil || got != want {
 		t.Fatalf("account=%+v err=%v", got, err)
 	}
@@ -133,7 +136,7 @@ func TestSessionMethodsHashToken(t *testing.T) {
 
 	repo.lookup = func(string) (Account, error) { return Account{}, lookupErr }
 	repo.delete = func(string) error { return deleteErr }
-	service = NewService(repo, SessionDuration)
+	service = NewService(repo, repo, testSessionDuration)
 	if _, err := service.AccountBySession(context.Background(), token); !errors.Is(err, lookupErr) {
 		t.Fatalf("lookup error = %v", err)
 	}

@@ -46,6 +46,6 @@ func open(ctx context.Context, cfg config.Config) (*dependencies, error) {
 	return &dependencies{
 		db:       db,
 		files:    files.NewService(repo, storage, files.Policy{MaxUploadBytes: cfg.HTTP.MaxUploadBytes, MaxStorageBytes: cfg.HTTP.MaxStorageBytes, PendingTTL: cfg.HTTP.TransferTimeout + time.Hour}),
-		identity: identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration),
+		identity: identity.NewService(sqlite.NewAccountRepository(db), sqlite.NewSessionRepository(db), cfg.SessionDuration),
 	}, nil
 }

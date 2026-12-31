@@ -26,6 +26,7 @@ func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 	fileRepo := sqlite.NewFileRepository(deps.db)
 	storage := local.New(cfg.StoragePath())
 	accountRepo := sqlite.NewAccountRepository(deps.db)
+	sessionRepo := sqlite.NewSessionRepository(deps.db)
 	account, err := accountRepo.UpsertIdentity(ctx, "discord", "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
@@ -47,10 +48,10 @@ func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 			}
 		}
 	}
-	if err := accountRepo.CreateSession(ctx, account.ID, "expired", time.Now().Add(-time.Hour)); err != nil {
+	if err := sessionRepo.CreateSession(ctx, account.ID, "expired", time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := accountRepo.CreateSession(ctx, account.ID, "active", time.Now().Add(time.Hour)); err != nil {
+	if err := sessionRepo.CreateSession(ctx, account.ID, "active", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {

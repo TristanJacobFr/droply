@@ -23,12 +23,13 @@ func TestSQLiteConstraintsAndExpiration(t *testing.T) {
 	}
 	ctx := context.Background()
 	accounts := NewAccountRepository(db)
+	sessions := NewSessionRepository(db)
 	files := NewFileRepository(db)
 	account, err := accounts.UpsertIdentity(ctx, "discord", "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.CreateSession(ctx, account.ID, "active", time.Now().Add(time.Hour)); err != nil {
+	if err := sessions.CreateSession(ctx, account.ID, "active", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	id := uuid.NewV4()
@@ -38,7 +39,7 @@ func TestSQLiteConstraintsAndExpiration(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM accounts WHERE id = ?", account.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := accounts.AccountBySession(ctx, "active"); !errors.Is(err, identity.ErrInvalidSession) {
+	if _, err := sessions.AccountBySession(ctx, "active"); !errors.Is(err, identity.ErrInvalidSession) {
 		t.Fatalf("session: %v", err)
 	}
 	var owner *string

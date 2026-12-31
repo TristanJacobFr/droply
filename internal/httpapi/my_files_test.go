@@ -40,7 +40,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	}
 	token := "owner-session"
 	hash := sha256.Sum256([]byte(token))
-	if err := accounts.CreateSession(context.Background(), owner.ID, hex.EncodeToString(hash[:]), time.Now().Add(time.Hour)); err != nil {
+	if err := sqlite.NewSessionRepository(db).CreateSession(context.Background(), owner.ID, hex.EncodeToString(hash[:]), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +64,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, identity.SessionDuration), nil, config.Defaults().HTTP, identity.SessionDuration, nil)
+	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, sqlite.NewSessionRepository(db), config.Defaults().SessionDuration), nil, config.Defaults().HTTP, config.Defaults().SessionDuration, nil)
 	request := func(cookie, query string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files"+query, nil)

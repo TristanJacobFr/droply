@@ -42,7 +42,7 @@ func TestOAuthSessionAndCrossOriginProtection(t *testing.T) {
 	cfg.HTTP.SecureCookies = true
 	cfg.HTTP.PublicOrigin = "https://droply.test"
 	cfg.HTTP.Auth.Burst = 10
-	router := NewRouter(ctx, nil, identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration), []identity.Provider{fakeProvider{}}, cfg.HTTP, cfg.SessionDuration, db.PingContext)
+	router := NewRouter(ctx, nil, identity.NewService(sqlite.NewAccountRepository(db), sqlite.NewSessionRepository(db), cfg.SessionDuration), []identity.Provider{fakeProvider{}}, cfg.HTTP, cfg.SessionDuration, db.PingContext)
 	login := httptest.NewRecorder()
 	router.ServeHTTP(login, httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord?return_to=%2F", nil))
 	location, err := url.Parse(login.Header().Get("Location"))
