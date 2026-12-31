@@ -43,6 +43,10 @@ func (r testRepository) DeleteSession(ctx context.Context, tokenHash string) err
 	return r.delete(tokenHash)
 }
 
+func (r testRepository) PurgeExpiredSessions(ctx context.Context, cutoff time.Time) (int64, error) {
+	panic("unexpected purge")
+}
+
 func TestSignIn(t *testing.T) {
 	provider := &testProvider{profile: Profile{ID: "provider-1", DisplayName: "Alice"}}
 	want := Account{ID: "account-1", DisplayName: "Alice"}

@@ -11,9 +11,11 @@ import (
 )
 
 type testRepository struct {
-	create func(uuid.UUID, string, *string, time.Time) error
-	get    func(uuid.UUID) (Metadata, error)
-	list   func(string, time.Time) ([]Summary, error)
+	create  func(uuid.UUID, string, *string, time.Time) error
+	get     func(uuid.UUID) (Metadata, error)
+	list    func(string, time.Time) ([]Summary, error)
+	expired func(time.Time, string, int) ([]uuid.UUID, error)
+	remove  func(uuid.UUID, time.Time) (bool, error)
 }
 
 func (r testRepository) Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
@@ -24,6 +26,13 @@ func (r testRepository) GetByID(ctx context.Context, id uuid.UUID) (Metadata, er
 }
 func (r testRepository) ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]Summary, error) {
 	return r.list(authorID, now)
+}
+
+func (r testRepository) ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
+	return r.expired(cutoff, after, limit)
+}
+func (r testRepository) DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error) {
+	return r.remove(id, cutoff)
 }
 
 type testStorage struct {

@@ -48,6 +48,7 @@ type Repository interface {
 	CreateSession(ctx context.Context, accountID, tokenHash string, expiresAt time.Time) error
 	AccountBySession(ctx context.Context, tokenHash string) (Account, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+	PurgeExpiredSessions(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
 type Service struct {
@@ -97,4 +98,8 @@ func (s *Service) AccountBySession(ctx context.Context, token string) (Account, 
 
 func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repository.DeleteSession(ctx, tokenHash(token))
+}
+
+func (s *Service) PurgeExpiredSessions(ctx context.Context) (int64, error) {
+	return s.repository.PurgeExpiredSessions(ctx, time.Now().UTC())
 }

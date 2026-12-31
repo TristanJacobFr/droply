@@ -65,3 +65,29 @@ func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, no
 	}
 	return entries, rows.Err()
 }
+
+func (r *FileRepository) ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT fileId FROM files WHERE expiresAt <= ? AND fileId > ? ORDER BY fileId LIMIT ?", timestamp(cutoff), after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (r *FileRepository) DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error) {
+	result, err := r.db.ExecContext(ctx, "DELETE FROM files WHERE fileId = ? AND expiresAt <= ?", id, timestamp(cutoff))
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}

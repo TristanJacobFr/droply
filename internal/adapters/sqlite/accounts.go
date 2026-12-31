@@ -55,3 +55,11 @@ func (r *AccountRepository) DeleteSession(ctx context.Context, tokenHash string)
 	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", tokenHash)
 	return err
 }
+
+func (r *AccountRepository) PurgeExpiredSessions(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", timestamp(cutoff))
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

@@ -54,7 +54,11 @@ func (s LocalStorage) Delete(ctx context.Context, id uuid.UUID) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return os.Remove(filepath.Join(s.root, id.String()))
+	err := os.Remove(filepath.Join(s.root, id.String()))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }
 
 type contextReader struct {

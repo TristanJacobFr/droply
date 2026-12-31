@@ -32,6 +32,8 @@ type Repository interface {
 	Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error
 	GetByID(ctx context.Context, id uuid.UUID) (Metadata, error)
 	ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]Summary, error)
+	ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error)
+	DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error)
 }
 
 type Storage interface {
