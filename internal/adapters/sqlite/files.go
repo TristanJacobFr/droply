@@ -1,11 +1,11 @@
-package repository
+package sqlite
 
 import (
 	"database/sql"
 	"time"
 	"uuid"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/file"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 )
 
 type FileRepository struct {
@@ -21,8 +21,8 @@ func (r *FileRepository) Create(id uuid.UUID, name string, authorID *string, exp
 	return err
 }
 
-func (r *FileRepository) GetByID(id uuid.UUID) (file.Metadata, error) {
-	var metadata file.Metadata
+func (r *FileRepository) GetByID(id uuid.UUID) (files.Metadata, error) {
+	var metadata files.Metadata
 	err := r.db.QueryRow(`
 		SELECT files.fileId, files.name,
 			CASE
@@ -38,7 +38,7 @@ func (r *FileRepository) GetByID(id uuid.UUID) (file.Metadata, error) {
 	return metadata, err
 }
 
-func (r *FileRepository) ListByAuthorID(authorID string, now time.Time) ([]file.Summary, error) {
+func (r *FileRepository) ListByAuthorID(authorID string, now time.Time) ([]files.Summary, error) {
 	rows, err := r.db.Query(`
 		SELECT fileId, name, expiresAt
 		FROM files
@@ -50,13 +50,13 @@ func (r *FileRepository) ListByAuthorID(authorID string, now time.Time) ([]file.
 	}
 	defer rows.Close()
 
-	files := make([]file.Summary, 0)
+	entries := make([]files.Summary, 0)
 	for rows.Next() {
-		var entry file.Summary
+		var entry files.Summary
 		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ExpiresAt); err != nil {
 			return nil, err
 		}
-		files = append(files, entry)
+		entries = append(entries, entry)
 	}
-	return files, rows.Err()
+	return entries, rows.Err()
 }

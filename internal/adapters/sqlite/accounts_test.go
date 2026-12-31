@@ -1,30 +1,30 @@
-package repository
+package sqlite_test
 
 import (
 	"testing"
 	"time"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
-	"github.com/TristanJacobFr/DroplyBackend/internal/database"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 )
 
 func TestAccountTypePersistence(t *testing.T) {
-	db, err := database.Open(":memory:")
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if err := database.Migrate(db); err != nil {
+	if err := sqlite.Migrate(db); err != nil {
 		t.Fatal(err)
 	}
 
-	repo := NewAccountRepository(db)
+	repo := sqlite.NewAccountRepository(db)
 	account, err := repo.UpsertIdentity("discord", "provider-id", "Alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if account.AccountType != auth.AccountTypeUser {
+	if account.AccountType != identity.AccountTypeUser {
 		t.Fatalf("new account type = %q, want user", account.AccountType)
 	}
 	if err := repo.CreateSession(account.ID, "session-hash", time.Now().Add(time.Hour)); err != nil {

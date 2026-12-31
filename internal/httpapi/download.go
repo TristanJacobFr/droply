@@ -6,24 +6,24 @@ import (
 	"net/http"
 	"uuid"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/file"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/gin-gonic/gin"
 )
 
-func (h Handler) getFile(c *gin.Context) (file.File, bool) {
+func (h Handler) getFile(c *gin.Context) (files.File, bool) {
 	id, err := uuid.Parse(c.Param("fileId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file id"})
-		return file.File{}, false
+		return files.File{}, false
 	}
 	storedFile, err := h.files.GetFileByID(id)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
-		return file.File{}, false
+		return files.File{}, false
 	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to read file"})
-		return file.File{}, false
+		return files.File{}, false
 	}
 	return storedFile, true
 }

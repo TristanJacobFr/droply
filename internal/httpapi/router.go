@@ -5,25 +5,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
-	"github.com/TristanJacobFr/DroplyBackend/internal/file"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 )
 
 type Handler struct {
-	files         *file.Service
-	accounts      *auth.Service
-	providers     map[string]auth.Provider
+	files         *files.Service
+	accounts      *identity.Service
+	providers     map[string]identity.Provider
 	secureCookies bool
 }
 
-func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service, providers []auth.Provider, secureCookies bool) *gin.Engine {
+func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Service, providers []identity.Provider, secureCookies bool) *gin.Engine {
 	h := &Handler{
 		files:         files,
 		accounts:      accounts,
-		providers:     make(map[string]auth.Provider, len(providers)),
+		providers:     make(map[string]identity.Provider, len(providers)),
 		secureCookies: secureCookies,
 	}
 	for _, provider := range providers {

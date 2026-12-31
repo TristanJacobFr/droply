@@ -9,13 +9,13 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/database"
-	"github.com/TristanJacobFr/DroplyBackend/internal/storage"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
 )
 
 func main() {
-	localstorage := new(storage.LocalStorage)
-	db, err := database.Open("data/droply.db")
+	localstorage := new(local.LocalStorage)
+	db, err := sqlite.Open("data/droply.db")
 	if err != nil {
 		log.Fatalf("Unable to open db: %v", err)
 	}
@@ -28,7 +28,7 @@ func main() {
 	}
 }
 
-func purge(db *sql.DB, localstorage *storage.LocalStorage) (int, error) {
+func purge(db *sql.DB, localstorage *local.LocalStorage) (int, error) {
 	rows, err := db.Query("SELECT fileId FROM files WHERE expiresAt <= ?", time.Now())
 	if err != nil {
 		return 0, fmt.Errorf("list expired files: %w", err)

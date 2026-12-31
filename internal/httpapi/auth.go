@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"github.com/gin-gonic/gin"
 )
 
@@ -37,7 +37,7 @@ func (h *Handler) login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid return URL"})
 		return
 	}
-	state, err := auth.NewToken()
+	state, err := identity.NewToken()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to start login"})
 		return
@@ -95,20 +95,20 @@ func (h *Handler) callback(c *gin.Context) {
 	account, session, err := h.accounts.SignIn(c.Request.Context(), provider, code)
 	if err != nil {
 		switch {
-		case errors.Is(err, auth.ErrExchange):
+		case errors.Is(err, identity.ErrExchange):
 			h.authError(c, returnTo, http.StatusBadGateway, "Unable to exchange "+providerName+" code")
-		case errors.Is(err, auth.ErrFetchProfile):
+		case errors.Is(err, identity.ErrFetchProfile):
 			h.authError(c, returnTo, http.StatusBadGateway, "Unable to fetch "+providerName+" profile")
-		case errors.Is(err, auth.ErrInvalidProfile):
+		case errors.Is(err, identity.ErrInvalidProfile):
 			h.authError(c, returnTo, http.StatusBadGateway, "Invalid "+providerName+" profile")
-		case errors.Is(err, auth.ErrSaveAccount):
+		case errors.Is(err, identity.ErrSaveAccount):
 			h.authError(c, returnTo, http.StatusInternalServerError, "Unable to save account")
 		default:
 			h.authError(c, returnTo, http.StatusInternalServerError, "Unable to create session")
 		}
 		return
 	}
-	h.setCookie(c, "session", session, int(auth.SessionDuration.Seconds()))
+	h.setCookie(c, "session", session, int(identity.SessionDuration.Seconds()))
 	if returnTo != "" {
 		c.Redirect(http.StatusFound, returnTo)
 		return

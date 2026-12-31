@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"golang.org/x/oauth2"
 )
 
@@ -39,18 +39,18 @@ func (p *Provider) AuthCodeURL(state string) string {
 	return p.oauth.AuthCodeURL(state)
 }
 
-func (p *Provider) Profile(ctx context.Context, code string) (auth.Profile, error) {
+func (p *Provider) Profile(ctx context.Context, code string) (identity.Profile, error) {
 	token, err := p.oauth.Exchange(ctx, code)
 	if err != nil {
-		return auth.Profile{}, fmt.Errorf("%w: %v", auth.ErrExchange, err)
+		return identity.Profile{}, fmt.Errorf("%w: %v", identity.ErrExchange, err)
 	}
 	resp, err := p.oauth.Client(ctx, token).Get(p.userURL)
 	if err != nil {
-		return auth.Profile{}, fmt.Errorf("%w: %v", auth.ErrFetchProfile, err)
+		return identity.Profile{}, fmt.Errorf("%w: %v", identity.ErrFetchProfile, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return auth.Profile{}, auth.ErrFetchProfile
+		return identity.Profile{}, identity.ErrFetchProfile
 	}
 	var user struct {
 		ID         string `json:"id"`
@@ -58,11 +58,11 @@ func (p *Provider) Profile(ctx context.Context, code string) (auth.Profile, erro
 		GlobalName string `json:"global_name"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil || user.ID == "" {
-		return auth.Profile{}, auth.ErrInvalidProfile
+		return identity.Profile{}, identity.ErrInvalidProfile
 	}
 	displayName := user.GlobalName
 	if displayName == "" {
 		displayName = user.Username
 	}
-	return auth.Profile{ID: user.ID, DisplayName: displayName}, nil
+	return identity.Profile{ID: user.ID, DisplayName: displayName}, nil
 }

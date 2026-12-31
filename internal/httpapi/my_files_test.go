@@ -11,25 +11,24 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
-	"github.com/TristanJacobFr/DroplyBackend/internal/database"
-	"github.com/TristanJacobFr/DroplyBackend/internal/file"
-	"github.com/TristanJacobFr/DroplyBackend/internal/repository"
-	"github.com/TristanJacobFr/DroplyBackend/internal/storage"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 )
 
 func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
-	db, err := database.Open(":memory:")
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if err := database.Migrate(db); err != nil {
+	if err := sqlite.Migrate(db); err != nil {
 		t.Fatal(err)
 	}
 
-	accounts := repository.NewAccountRepository(db)
+	accounts := sqlite.NewAccountRepository(db)
 	owner, err := accounts.UpsertIdentity("discord", "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +43,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files := repository.NewFileRepository(db)
+	fileRepo := sqlite.NewFileRepository(db)
 	activeID := uuid.NewV4()
 	for _, entry := range []struct {
 		id      uuid.UUID
@@ -57,14 +56,14 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 		{uuid.NewV4(), "other.txt", &other.ID, time.Now().Add(time.Hour)},
 		{uuid.NewV4(), "anonymous.txt", nil, time.Now().Add(time.Hour)},
 	} {
-		if err := files.Create(entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
+		if err := fileRepo.Create(entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	router := NewRouter(ctx, file.NewService(files, new(storage.LocalStorage)), auth.NewService(accounts), nil, false)
+	router := NewRouter(ctx, files.NewService(fileRepo, new(local.LocalStorage)), identity.NewService(accounts), nil, false)
 	request := func(cookie string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files", nil)
@@ -89,7 +88,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	if response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("private list can be cached")
 	}
-	var got []file.Summary
+	var got []files.Summary
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}

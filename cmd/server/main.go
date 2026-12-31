@@ -12,13 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
-	"github.com/TristanJacobFr/DroplyBackend/internal/auth/discord"
-	"github.com/TristanJacobFr/DroplyBackend/internal/database"
-	"github.com/TristanJacobFr/DroplyBackend/internal/file"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/oauth/discord"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi"
-	"github.com/TristanJacobFr/DroplyBackend/internal/repository"
-	"github.com/TristanJacobFr/DroplyBackend/internal/storage"
+	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"github.com/joho/godotenv"
 )
 
@@ -33,23 +32,23 @@ func main() {
 		log.Fatal("Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_REDIRECT_URI")
 	}
 
-	localstorage := new(storage.LocalStorage)
+	localstorage := new(local.LocalStorage)
 	if err := os.MkdirAll("data", 0755); err != nil {
 		log.Fatalf("Unable to create the data directory: %v", err)
 	}
-	db, err := database.Open("data/droply.db")
+	db, err := sqlite.Open("data/droply.db")
 
 	if err != nil {
 		log.Fatal("Unable to start the DB")
 	}
 	defer db.Close()
-	if err := database.Migrate(db); err != nil {
+	if err := sqlite.Migrate(db); err != nil {
 		log.Fatalf("Unable to migrate the DB: %v", err)
 	}
 
-	files := file.NewService(repository.NewFileRepository(db), localstorage)
-	accounts := auth.NewService(repository.NewAccountRepository(db))
-	providers := []auth.Provider{discord.New(clientID, clientSecret, redirectURL)}
+	files := files.NewService(sqlite.NewFileRepository(db), localstorage)
+	accounts := identity.NewService(sqlite.NewAccountRepository(db))
+	providers := []identity.Provider{discord.New(clientID, clientSecret, redirectURL)}
 
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
