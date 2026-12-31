@@ -27,7 +27,7 @@ func (r *AccountRepository) UpsertIdentity(provider, providerID, displayName str
 		return auth.Account{}, err
 	}
 	var account auth.Account
-	err = r.db.QueryRow("SELECT id, display_name FROM accounts WHERE provider = ? AND provider_id = ?", provider, providerID).Scan(&account.ID, &account.DisplayName)
+	err = r.db.QueryRow("SELECT id, display_name, account_type FROM accounts WHERE provider = ? AND provider_id = ?", provider, providerID).Scan(&account.ID, &account.DisplayName, &account.AccountType)
 	return account, err
 }
 
@@ -39,10 +39,10 @@ func (r *AccountRepository) CreateSession(accountID, tokenHash string, expiresAt
 func (r *AccountRepository) AccountBySession(tokenHash string) (auth.Account, error) {
 	var account auth.Account
 	err := r.db.QueryRow(`
-		SELECT accounts.id, accounts.display_name
+		SELECT accounts.id, accounts.display_name, accounts.account_type
 		FROM sessions JOIN accounts ON accounts.id = sessions.account_id
 		WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-	`, tokenHash, time.Now().UTC()).Scan(&account.ID, &account.DisplayName)
+	`, tokenHash, time.Now().UTC()).Scan(&account.ID, &account.DisplayName, &account.AccountType)
 	return account, err
 }
 

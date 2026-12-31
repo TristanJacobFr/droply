@@ -27,6 +27,8 @@ func TestMigrateExistingAuthorColumn(t *testing.T) {
 			('migrations/003_add_file_author.sql');
 		INSERT INTO files (fileId, name, author, expiresAt)
 		VALUES ('old-file', 'old.txt', 'legacy-value', '2099-01-01');
+		INSERT INTO accounts (id, provider, provider_id, display_name)
+		VALUES ('old-account', 'discord', 'old-provider-id', 'Existing user');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -41,5 +43,12 @@ func TestMigrateExistingAuthorColumn(t *testing.T) {
 	}
 	if oldAuthor != "legacy-value" || authorID != nil {
 		t.Fatalf("old author = %q, author ID = %v", oldAuthor, authorID)
+	}
+	var accountType string
+	if err := db.QueryRow("SELECT account_type FROM accounts WHERE id = 'old-account'").Scan(&accountType); err != nil {
+		t.Fatal(err)
+	}
+	if accountType != "user" {
+		t.Fatalf("existing account type = %q, want user", accountType)
 	}
 }

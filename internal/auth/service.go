@@ -20,9 +20,14 @@ var (
 	ErrCreateSession  = errors.New("create session")
 )
 
+type AccountType string
+
+const AccountTypeUser AccountType = "user"
+
 type Account struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"displayName"`
+	ID          string      `json:"id"`
+	DisplayName string      `json:"displayName"`
+	AccountType AccountType `json:"accountType"`
 }
 
 type Profile struct {
@@ -30,7 +35,6 @@ type Profile struct {
 	DisplayName string
 }
 
-// Provider contains only the operations specific to an identity provider.
 type Provider interface {
 	Name() string
 	AuthCodeURL(state string) string
