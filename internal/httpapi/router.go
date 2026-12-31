@@ -56,7 +56,7 @@ func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service,
 
 	r := gin.New()
 
-	r.Use(gin.Logger())
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
 	r.Use(gin.Recovery())
 	r.Use(middleware.SecurityHeaders())
 
@@ -75,7 +75,7 @@ func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service,
 	}
 
 	r.ForwardedByClientIP = true
-	r.RemoteIPHeaders = []string{"X-Frowarded-For"}
+	r.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	r.HandleMethodNotAllowed = true
 
 	for _, limiter := range []*middleware.RateLimiter{
@@ -97,8 +97,8 @@ func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service,
 
 	api := r.Group("/api/v1")
 	{
-		api.GET("/auth/:provider", h.login)
-		api.GET("/auth/callback/:provider/", h.callback)
+		api.GET("/auth/:provider", authLimiter.Middleware(middleware.IPKey), h.login)
+		api.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), h.callback)
 		api.GET("/auth/me", h.me)
 		api.POST("/auth/logout", h.logout)
 		api.GET("/me/files", h.MyFiles)
@@ -106,7 +106,7 @@ func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service,
 		api.GET("/files/:fileId", h.FileInfo)
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), h.Download)
 	}
-	r.GET("/auth/callback/:provider/", h.callback)
+	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), h.callback)
 	registerWebRoutes(r)
 
 	return r
