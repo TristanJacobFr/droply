@@ -5,7 +5,7 @@ const sizeNotice = document.getElementById("file-size-notice");
 const status = document.getElementById("upload-status");
 const fileLink = document.getElementById("file-link");
 const apiUrl = "/api/v1";
-const maxFileSize = 2 * 1024 * 1024 * 1024;
+const maxFileSize = Number(form.dataset.maxUploadBytes);
 
 function showSizeNotice(visible) {
   sizeNotice.hidden = !visible;
@@ -39,6 +39,8 @@ form.addEventListener("submit", async (event) => {
       showSizeNotice(true);
       return;
     }
+    if (response.status === 507) throw new Error("L’espace de stockage disponible est insuffisant. Réessayez plus tard.");
+    if (response.status === 429) throw new Error("Trop d’envois simultanés. Réessayez dans quelques instants.");
     if (!response.ok) throw new Error("Échec de l’envoi");
 
     const { fileId } = await response.json();

@@ -41,6 +41,7 @@ async function loadMyFiles() {
     nextCursor = response.headers.get("X-Next-Cursor") || "";
     loadMore.hidden = !nextCursor;
     status.textContent = "";
+    status.dataset.error = "false";
   } catch (error) {
     status.textContent = error.message;
     status.dataset.error = "true";

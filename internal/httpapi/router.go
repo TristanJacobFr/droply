@@ -11,6 +11,7 @@ import (
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
+	"github.com/TristanJacobFr/DroplyBackend/internal/web"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 )
@@ -139,7 +140,7 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), fileHandler.Download)
 	}
 	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)
-	registerWebRoutes(r)
+	web.RegisterRoutes(r, cfg.MaxUploadBytes)
 
 	return r
 }

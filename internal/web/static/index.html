@@ -23,12 +23,12 @@
         <section class="upload-card" aria-labelledby="page-title">
           <h1 id="page-title">Envoyer un fichier</h1>
 
-          <form class="upload-form" id="upload-form" enctype="multipart/form-data">
+          <form class="upload-form" id="upload-form" data-max-upload-bytes="{{.MaxUploadBytes}}" enctype="multipart/form-data">
             <div class="field">
               <label for="file-input">Votre fichier</label>
               <input id="file-input" name="file" type="file" required />
-              <small>2 Go maximum</small>
-              <p class="file-size-notice" id="file-size-notice" role="alert" hidden>Ce fichier dépasse la limite de 2 Go.</p>
+              <small>{{.MaxUploadLabel}} maximum</small>
+              <p class="file-size-notice" id="file-size-notice" role="alert" hidden>Ce fichier dépasse la limite de {{.MaxUploadLabel}}.</p>
             </div>
 
             <fieldset class="duration-field">
