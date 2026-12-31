@@ -11,6 +11,7 @@ import (
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
+	"github.com/TristanJacobFr/DroplyBackend/internal/metrics"
 	"github.com/TristanJacobFr/DroplyBackend/internal/web"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
@@ -44,7 +45,7 @@ type AuthHandler struct {
 	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error) *gin.Engine {
+func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error, counters *metrics.Counters) *gin.Engine {
 	fileHandler := &FileHandler{files: fileService, maxUploadBytes: cfg.MaxUploadBytes, uploadSlots: make(chan struct{}, cfg.MaxConcurrentUploads)}
 	authHandler := &AuthHandler{
 		accounts:        accounts,
@@ -82,7 +83,7 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 
 	r := gin.New()
 
-	r.Use(middleware.RequestLog())
+	r.Use(middleware.RequestLog(counters))
 	r.Use(gin.CustomRecoveryWithWriter(io.Discard, middleware.Recover))
 	r.Use(middleware.SecurityHeaders(cfg.SecureCookies))
 
@@ -100,6 +101,16 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 	r.ForwardedByClientIP = true
 	r.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	r.HandleMethodNotAllowed = true
+	r.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			respondError(c, 404, "NOT_FOUND", "Route not found")
+			return
+		}
+		c.Status(404)
+	})
+	r.NoMethod(func(c *gin.Context) {
+		respondError(c, 405, "METHOD_NOT_ALLOWED", "Method not allowed")
+	})
 
 	for _, limiter := range []*middleware.RateLimiter{
 		globalLimiter,

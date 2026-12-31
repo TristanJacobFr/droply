@@ -22,7 +22,7 @@ type dependencies struct {
 }
 
 func open(ctx context.Context, cfg config.Config) (*dependencies, error) {
-	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
+	if err := os.MkdirAll(cfg.StoragePath(), 0755); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
 	db, err := sqlite.Open(cfg.DatabasePath())

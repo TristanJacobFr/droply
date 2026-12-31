@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -37,6 +38,7 @@ type HTTP struct {
 }
 
 type Config struct {
+	MetricsAddress      string
 	DataDir             string
 	HTTP                HTTP
 	DiscordClientID     string
@@ -125,6 +127,42 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("MAX_STORAGE_BYTES must be between 0 and 2^50")
 		}
 		cfg.HTTP.MaxStorageBytes = limit
+	}
+	for _, setting := range []struct {
+		name   string
+		target *RateLimit
+	}{
+		{"GLOBAL", &cfg.HTTP.Global}, {"UPLOAD", &cfg.HTTP.Upload}, {"AUTH", &cfg.HTTP.Auth}, {"DOWNLOAD", &cfg.HTTP.Download},
+	} {
+		prefix := "RATE_LIMIT_" + setting.name
+		if raw := os.Getenv(prefix + "_RPS"); raw != "" {
+			value, err := strconv.ParseFloat(raw, 64)
+			if err != nil || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+				return Config{}, fmt.Errorf("%s_RPS must be positive", prefix)
+			}
+			setting.target.RequestsPerSecond = value
+		}
+		if raw := os.Getenv(prefix + "_BURST"); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value <= 0 {
+				return Config{}, fmt.Errorf("%s_BURST must be positive", prefix)
+			}
+			setting.target.Burst = value
+		}
+	}
+	if cfg.SessionDuration < time.Second {
+		return Config{}, fmt.Errorf("SESSION_DURATION must be at least one second")
+	}
+	if cfg.HTTP.TransferTimeout > time.Duration(1<<63-1)-time.Hour {
+		return Config{}, fmt.Errorf("TRANSFER_TIMEOUT is too large")
+	}
+	if value := os.Getenv("METRICS_ADDR"); value != "" {
+		host, port, err := net.SplitHostPort(value)
+		number, portErr := strconv.Atoi(port)
+		if err != nil || portErr != nil || number < 1 || number > 65535 || !net.ParseIP(host).IsLoopback() {
+			return Config{}, fmt.Errorf("METRICS_ADDR must be a loopback IP and port")
+		}
+		cfg.MetricsAddress = value
 	}
 	cfg.DiscordClientID = os.Getenv("DISCORD_CLIENT_ID")
 	cfg.DiscordClientSecret = os.Getenv("DISCORD_CLIENT_SECRET")

@@ -13,6 +13,7 @@ import (
 	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
+	"github.com/TristanJacobFr/DroplyBackend/internal/metrics"
 )
 
 func RunServer(ctx context.Context, stopSignals context.CancelFunc, cfg config.Config) error {
@@ -29,8 +30,17 @@ func RunServer(ctx context.Context, stopSignals context.CancelFunc, cfg config.C
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	defer listener.Close()
+	counters := &metrics.Counters{}
+	if cfg.MetricsAddress != "" {
+		stopMetrics, err := startMetrics(cfg.MetricsAddress, counters, deps.db)
+		if err != nil {
+			return err
+		}
+		defer stopMetrics()
+	}
 	server := &http.Server{
-		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration, deps.db.PingContext),
+		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration, deps.db.PingContext, counters),
 		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTP.TransferTimeout,
 		WriteTimeout:      cfg.HTTP.TransferTimeout,

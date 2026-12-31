@@ -96,6 +96,7 @@ func (rl *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.Handler
 				http.StatusTooManyRequests,
 				gin.H{
 					"error": "Too many requests",
+					"code":  "RATE_LIMITED",
 				},
 			)
 			return

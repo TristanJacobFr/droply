@@ -57,7 +57,7 @@ func TestRateLimiterMiddleware(t *testing.T) {
 	if got := request(); got.Code != http.StatusNoContent {
 		t.Fatalf("first status = %d", got.Code)
 	}
-	if got := request(); got.Code != http.StatusTooManyRequests || got.Body.String() != "{\"error\":\"Too many requests\"}" {
+	if got := request(); got.Code != http.StatusTooManyRequests || got.Body.String() != "{\"code\":\"RATE_LIMITED\",\"error\":\"Too many requests\"}" {
 		t.Fatalf("limited response: status=%d body=%q", got.Code, got.Body.String())
 	}
 }

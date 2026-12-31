@@ -42,7 +42,7 @@ func TestOAuthSessionAndCrossOriginProtection(t *testing.T) {
 	cfg.HTTP.SecureCookies = true
 	cfg.HTTP.PublicOrigin = "https://droply.test"
 	cfg.HTTP.Auth.Burst = 10
-	router := NewRouter(ctx, nil, identity.NewService(sqlite.NewAccountRepository(db), sqlite.NewSessionRepository(db), cfg.SessionDuration), []identity.Provider{fakeProvider{}}, cfg.HTTP, cfg.SessionDuration, db.PingContext)
+	router := NewRouter(ctx, nil, identity.NewService(sqlite.NewAccountRepository(db), sqlite.NewSessionRepository(db), cfg.SessionDuration), []identity.Provider{fakeProvider{}}, cfg.HTTP, cfg.SessionDuration, db.PingContext, nil)
 	login := httptest.NewRecorder()
 	router.ServeHTTP(login, httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord?return_to=%2F", nil))
 	location, err := url.Parse(login.Header().Get("Location"))
@@ -104,7 +104,7 @@ func TestOAuthRateLimitUsesForwardedIPAndHealth(t *testing.T) {
 	defer cancel()
 	cfg := config.Defaults()
 	cfg.HTTP.Auth.Burst = 1
-	router := NewRouter(ctx, nil, nil, nil, cfg.HTTP, cfg.SessionDuration, func(context.Context) error { return errors.New("offline") })
+	router := NewRouter(ctx, nil, nil, nil, cfg.HTTP, cfg.SessionDuration, func(context.Context) error { return errors.New("offline") }, nil)
 	request := func(ip string) int {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/unknown", nil)
 		req.RemoteAddr = "127.0.0.1:1234"
