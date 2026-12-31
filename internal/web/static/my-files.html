@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mes fichiers · Droply</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <a class="brand" href="./index.html" aria-label="Droply, accueil">Droply<span>.</span></a>
+        <div class="auth-controls" aria-live="polite">
+          <span id="auth-name" hidden></span>
+          <a id="my-files-link" href="./my-files.html" aria-current="page" hidden>Mes fichiers</a>
+          <button type="button" id="login-button" hidden>Se connecter avec Discord</button>
+          <button type="button" id="logout-button" hidden>Se déconnecter</button>
+          <span id="auth-status" role="status">Vérification de la session…</span>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <section class="upload-card" aria-labelledby="page-title">
+          <h1 id="page-title">Mes fichiers</h1>
+          <p class="upload-status" id="my-files-status" role="status">Chargement des fichiers…</p>
+          <ul class="my-files-list" id="my-files-list" hidden></ul>
+        </section>
+      </main>
+      <footer class="site-footer">Droply {{.Version}}</footer>
+    </div>
+    <script src="./src/js/auth.js" defer></script>
+    <script src="./src/js/my-files.js" defer></script>
+  </body>
+</html>

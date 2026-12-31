@@ -1,0 +1,99 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/TristanJacobFr/DroplyBackend/internal/auth"
+	"github.com/TristanJacobFr/DroplyBackend/internal/database"
+	"github.com/TristanJacobFr/DroplyBackend/internal/file"
+	"github.com/TristanJacobFr/DroplyBackend/internal/repository"
+	"github.com/TristanJacobFr/DroplyBackend/internal/storage"
+)
+
+func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if err := database.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts := repository.NewAccountRepository(db)
+	owner, err := accounts.UpsertIdentity("discord", "owner", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := accounts.UpsertIdentity("discord", "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := "owner-session"
+	hash := sha256.Sum256([]byte(token))
+	if err := accounts.CreateSession(owner.ID, hex.EncodeToString(hash[:]), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	files := repository.NewFileRepository(db)
+	activeID := uuid.NewV4()
+	for _, entry := range []struct {
+		id      uuid.UUID
+		name    string
+		ownerID *string
+		expires time.Time
+	}{
+		{activeID, "mine.txt", &owner.ID, time.Now().Add(time.Hour)},
+		{uuid.NewV4(), "expired.txt", &owner.ID, time.Now().Add(-time.Hour)},
+		{uuid.NewV4(), "other.txt", &other.ID, time.Now().Add(time.Hour)},
+		{uuid.NewV4(), "anonymous.txt", nil, time.Now().Add(time.Hour)},
+	} {
+		if err := files.Create(entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	router := NewRouter(ctx, file.NewService(files, new(storage.LocalStorage)), auth.NewService(accounts), nil, false)
+	request := func(cookie string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files", nil)
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+
+	if response := request(""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous status = %d", response.Code)
+	}
+	if response := request("invalid"); response.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid session status = %d", response.Code)
+	}
+	response := request(token)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner status = %d: %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("private list can be cached")
+	}
+	var got []file.Summary
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != activeID || got[0].Name != "mine.txt" {
+		t.Fatalf("unexpected files: %+v", got)
+	}
+}

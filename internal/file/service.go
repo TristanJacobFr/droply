@@ -14,6 +14,12 @@ type Metadata struct {
 	Author    string
 }
 
+type Summary struct {
+	ID        uuid.UUID `json:"fileId"`
+	Name      string    `json:"name"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
 type File struct {
 	Metadata
 	Content io.ReadCloser
@@ -23,6 +29,7 @@ type File struct {
 type Repository interface {
 	Create(id uuid.UUID, name string, authorID *string, expiresAt time.Time) error
 	GetByID(id uuid.UUID) (Metadata, error)
+	ListByAuthorID(authorID string, now time.Time) ([]Summary, error)
 }
 
 type Storage interface {
@@ -65,4 +72,8 @@ func (s *Service) GetFileByID(id uuid.UUID) (File, error) {
 		return File{}, err
 	}
 	return File{Metadata: metadata, Content: content, Size: size}, nil
+}
+
+func (s *Service) ListByAuthorID(authorID string) ([]Summary, error) {
+	return s.repository.ListByAuthorID(authorID, time.Now())
 }

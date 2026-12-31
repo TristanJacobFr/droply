@@ -23,7 +23,7 @@ func (h *Handler) validReturnTo(raw string) bool {
 	}
 	u, err := url.Parse(raw)
 	return err == nil && u.User == nil && u.Opaque == "" && u.Scheme == "" && u.Host == "" &&
-		(u.Path == "/" || u.Path == "/index.html" || u.Path == "/file.html")
+		(u.Path == "/" || u.Path == "/index.html" || u.Path == "/file.html" || u.Path == "/my-files.html")
 }
 
 func (h *Handler) login(c *gin.Context) {

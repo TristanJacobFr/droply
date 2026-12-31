@@ -13,7 +13,7 @@ import (
 func TestPagesShowEmbeddedVersion(t *testing.T) {
 	router := gin.New()
 	registerWebRoutes(router)
-	for _, path := range []string{"/", "/file.html"} {
+	for _, path := range []string{"/", "/file.html", "/my-files.html"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

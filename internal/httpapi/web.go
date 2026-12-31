@@ -14,9 +14,9 @@ import (
 func registerWebRoutes(router *gin.Engine) {
 	assets := web.Assets()
 	server := http.FileServer(http.FS(assets))
-	templates := template.Must(template.ParseFS(assets, "index.html", "file.html"))
-	pages := make(map[string][]byte, 2)
-	for _, name := range []string{"index.html", "file.html"} {
+	templates := template.Must(template.ParseFS(assets, "index.html", "file.html", "my-files.html"))
+	pages := make(map[string][]byte, 3)
+	for _, name := range []string{"index.html", "file.html", "my-files.html"} {
 		var body bytes.Buffer
 		if err := templates.ExecuteTemplate(&body, name, struct{ Version string }{web.Version()}); err != nil {
 			panic(err)
@@ -39,7 +39,7 @@ func registerWebRoutes(router *gin.Engine) {
 		}
 		server.ServeHTTP(c.Writer, c.Request)
 	}
-	for _, path := range []string{"/", "/index.html", "/file.html", "/src/*filepath"} {
+	for _, path := range []string{"/", "/index.html", "/file.html", "/my-files.html", "/src/*filepath"} {
 		router.GET(path, serve)
 		router.HEAD(path, serve)
 	}

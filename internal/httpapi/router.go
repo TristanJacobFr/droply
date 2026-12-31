@@ -101,6 +101,7 @@ func NewRouter(ctx context.Context, files *file.Service, accounts *auth.Service,
 		api.GET("/auth/callback/:provider/", h.callback)
 		api.GET("/auth/me", h.me)
 		api.POST("/auth/logout", h.logout)
+		api.GET("/me/files", h.MyFiles)
 		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), h.Upload)
 		api.GET("/files/:fileId", h.FileInfo)
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), h.Download)

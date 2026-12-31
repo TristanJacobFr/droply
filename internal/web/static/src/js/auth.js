@@ -2,6 +2,7 @@
   const apiUrl = "/api/v1";
   const loginButton = document.getElementById("login-button");
   const logoutButton = document.getElementById("logout-button");
+  const myFilesLink = document.getElementById("my-files-link");
   const name = document.getElementById("auth-name");
   const status = document.getElementById("auth-status");
 
@@ -10,6 +11,7 @@
     name.hidden = !account;
     loginButton.hidden = Boolean(account);
     logoutButton.hidden = !account;
+    myFilesLink.hidden = !account;
     status.textContent = "";
     status.dataset.error = "false";
   }
@@ -42,6 +44,7 @@
       const response = await fetch(`${apiUrl}/auth/logout`, { method: "POST", credentials: "include" });
       if (!response.ok) throw new Error("Impossible de se déconnecter.");
       showAccount(null);
+      if (document.getElementById("my-files-list")) window.location.replace("./index.html");
     } catch (error) {
       status.textContent = error.message;
       status.dataset.error = "true";

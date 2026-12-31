@@ -37,3 +37,26 @@ func (r *FileRepository) GetByID(id uuid.UUID) (file.Metadata, error) {
 	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt)
 	return metadata, err
 }
+
+func (r *FileRepository) ListByAuthorID(authorID string, now time.Time) ([]file.Summary, error) {
+	rows, err := r.db.Query(`
+		SELECT fileId, name, expiresAt
+		FROM files
+		WHERE author_id = ? AND expiresAt > ?
+		ORDER BY expiresAt DESC, fileId DESC
+	`, authorID, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	files := make([]file.Summary, 0)
+	for rows.Next() {
+		var entry file.Summary
+		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ExpiresAt); err != nil {
+			return nil, err
+		}
+		files = append(files, entry)
+	}
+	return files, rows.Err()
+}

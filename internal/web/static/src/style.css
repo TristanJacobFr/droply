@@ -49,6 +49,10 @@ button, input { font: inherit; }
 .auth-controls button:disabled { opacity: 0.65; cursor: wait; }
 .auth-controls button:focus-visible { outline: 3px solid #aeb7ff; outline-offset: 2px; }
 .auth-controls #auth-name { font-weight: 700; }
+.auth-controls a { color: #3e50c8; text-decoration: none; }
+.auth-controls a:hover { text-decoration: underline; }
+.auth-controls a:focus-visible { outline: 3px solid #aeb7ff; outline-offset: 3px; }
+.auth-controls a[aria-current="page"] { font-weight: 700; }
 .auth-controls #auth-status[data-error="true"] { color: #b42318; }
 
 .brand {
@@ -166,6 +170,10 @@ button, input { font: inherit; }
 .file-details dt { font-size: 0.9rem; font-weight: 700; }
 .file-details dd { margin: 4px 0 0; overflow-wrap: anywhere; }
 .download-button { display: block; text-align: center; text-decoration: none; }
+.my-files-list { margin: 0; padding: 0; list-style: none; }
+.my-files-list li { padding: 14px 0; border-top: 1px solid #e5e9f2; }
+.my-files-list a { display: block; color: #3e50c8; font-weight: 700; overflow-wrap: anywhere; }
+.my-files-list span { display: block; margin-top: 5px; color: #66748c; font-size: 0.85rem; }
 @media (max-width: 560px) {
   .site-header { align-items: flex-start; flex-direction: column; }
   .auth-controls { justify-content: flex-start; }
