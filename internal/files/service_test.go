@@ -36,6 +36,9 @@ func (r testRepository) GetByID(_ context.Context, id uuid.UUID) (Metadata, erro
 func (r testRepository) ListByAuthorID(_ context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error) {
 	return r.list(authorID, now, request)
 }
+func (r testRepository) ListAll(_ context.Context, request PageRequest) ([]AdminFile, error) {
+	panic("unexpected administrative listing")
+}
 func (r testRepository) ListExpired(_ context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
 	return r.expired(cutoff, after, limit)
 }

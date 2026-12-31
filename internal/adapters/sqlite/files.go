@@ -172,3 +172,35 @@ func (r *FileRepository) DeleteExpired(ctx context.Context, id uuid.UUID, cutoff
 	count, err := result.RowsAffected()
 	return count > 0, err
 }
+
+func (r *FileRepository) ListAll(ctx context.Context, request files.PageRequest) ([]files.AdminFile, error) {
+	query := `
+  SELECT files.fileId, files.name, files.expiresAt,
+   CASE WHEN files.author_id IS NULL THEN 'Anonyme'
+        WHEN accounts.id IS NULL THEN 'Compte supprimé'
+        ELSE accounts.display_name END,
+   files.author_id, files.size, files.state
+  FROM files LEFT JOIN accounts ON accounts.id = files.author_id
+ `
+	var args []any
+	if request.Before != nil {
+		query += " WHERE (files.expiresAt, files.fileId) < (?, ?)"
+		args = append(args, timestamp(request.Before.ExpiresAt), request.Before.ID)
+	}
+	query += " ORDER BY files.expiresAt DESC, files.fileId DESC LIMIT ?"
+	args = append(args, request.Limit)
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	entries := make([]files.AdminFile, 0)
+	for rows.Next() {
+		var entry files.AdminFile
+		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ExpiresAt, &entry.Author, &entry.OwnerID, &entry.Size, &entry.State); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}

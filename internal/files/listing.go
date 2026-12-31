@@ -25,13 +25,10 @@ type Page struct {
 }
 
 func (s *Service) ListByAuthorID(ctx context.Context, authorID string, request PageRequest) (Page, error) {
-	if request.Limit == 0 {
-		request.Limit = DefaultPageSize
+	request, err := validatePageRequest(request)
+	if err != nil {
+		return Page{}, err
 	}
-	if request.Limit < 1 || request.Limit > MaxPageSize {
-		return Page{}, ErrInvalidPageSize
-	}
-	request.Limit++
 	entries, err := s.repository.ListByAuthorID(ctx, authorID, time.Now().UTC(), request)
 	if err != nil {
 		return Page{}, err
@@ -46,4 +43,15 @@ func (s *Service) ListByAuthorID(ctx context.Context, authorID string, request P
 		page.Next = &Cursor{ExpiresAt: last.ExpiresAt, ID: last.ID}
 	}
 	return page, nil
+}
+
+func validatePageRequest(request PageRequest) (PageRequest, error) {
+	if request.Limit == 0 {
+		request.Limit = DefaultPageSize
+	}
+	if request.Limit < 1 || request.Limit > MaxPageSize {
+		return PageRequest{}, ErrInvalidPageSize
+	}
+	request.Limit++
+	return request, nil
 }

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/oauth/discord"
+	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
+	"github.com/TristanJacobFr/DroplyBackend/internal/admin"
 	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
@@ -39,8 +41,9 @@ func RunServer(ctx context.Context, stopSignals context.CancelFunc, cfg config.C
 		}
 		defer stopMetrics()
 	}
+	overview := admin.NewService(sqlite.NewAdminRepository(deps.db), cfg.HTTP.MaxStorageBytes, cfg.HTTP.MaxUploadBytes)
 	server := &http.Server{
-		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration, deps.db.PingContext, counters),
+		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration, deps.db.PingContext, counters, overview),
 		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTP.TransferTimeout,
 		WriteTimeout:      cfg.HTTP.TransferTimeout,

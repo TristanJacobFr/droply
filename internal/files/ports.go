@@ -16,6 +16,7 @@ type Repository interface {
 	ClaimDeletion(ctx context.Context, id uuid.UUID, ownerID *string, now time.Time) (bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (Metadata, error)
 	ListByAuthorID(ctx context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error)
+	ListAll(ctx context.Context, request PageRequest) ([]AdminFile, error)
 	ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error)
 	DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error)
 }

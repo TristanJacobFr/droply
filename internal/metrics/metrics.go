@@ -41,6 +41,28 @@ func (c *Counters) Observe(status, size int, duration time.Duration, upload bool
 	}
 }
 
+type Snapshot struct {
+	RequestsTotal               uint64  `json:"requests_total"`
+	ServerErrorsTotal           uint64  `json:"server_errors_total"`
+	RequestDurationSecondsTotal float64 `json:"request_duration_seconds_total"`
+	ResponseBytesTotal          uint64  `json:"response_bytes_total"`
+	UploadsTotal                uint64  `json:"uploads_total"`
+	UploadsSuccessTotal         uint64  `json:"uploads_success_total"`
+	UploadsActive               int64   `json:"uploads_active"`
+}
+
+func (c *Counters) Snapshot() Snapshot {
+	if c == nil {
+		return Snapshot{}
+	}
+	return Snapshot{
+		RequestsTotal: c.requests.Load(), ServerErrorsTotal: c.serverErrors.Load(),
+		RequestDurationSecondsTotal: float64(c.requestDurationNanos.Load()) / float64(time.Second),
+		ResponseBytesTotal:          c.responseBytes.Load(), UploadsTotal: c.uploads.Load(),
+		UploadsSuccessTotal: c.uploadSuccess.Load(), UploadsActive: c.activeUploads.Load(),
+	}
+}
+
 type StorageStats struct {
 	ReservedBytes int64 `json:"reserved_bytes"`
 	ExpiredFiles  int64 `json:"expired_files"`
@@ -61,15 +83,9 @@ func (c *Counters) Handler(storage func(context.Context) (StorageStats, error)) 
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"requests_total":                 c.requests.Load(),
-			"server_errors_total":            c.serverErrors.Load(),
-			"request_duration_seconds_total": float64(c.requestDurationNanos.Load()) / float64(time.Second),
-			"response_bytes_total":           c.responseBytes.Load(),
-			"uploads_total":                  c.uploads.Load(),
-			"uploads_success_total":          c.uploadSuccess.Load(),
-			"uploads_active":                 c.activeUploads.Load(),
-			"storage":                        snapshot,
-		})
+		_ = json.NewEncoder(w).Encode(struct {
+			Snapshot
+			Storage StorageStats `json:"storage"`
+		}{c.Snapshot(), snapshot})
 	})
 }

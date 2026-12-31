@@ -64,7 +64,7 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, sqlite.NewSessionRepository(db), config.Defaults().SessionDuration), nil, config.Defaults().HTTP, config.Defaults().SessionDuration, nil, nil)
+	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, sqlite.NewSessionRepository(db), config.Defaults().SessionDuration), nil, config.Defaults().HTTP, config.Defaults().SessionDuration, nil, nil, nil)
 	request := func(cookie, query string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files"+query, nil)

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Administration · Droply</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <a class="brand" href="/" aria-label="Droply, accueil">Droply<span>.</span></a>
+        <div class="auth-controls" aria-live="polite">
+          <span id="auth-name" hidden></span>
+          <a id="my-files-link" href="/my-files.html" hidden>Mes fichiers</a>
+          <a id="admin-link" href="/admin" aria-current="page" hidden>Administration</a>
+          <button type="button" id="login-button" hidden>Se connecter avec Discord</button>
+          <button type="button" id="logout-button" hidden>Se déconnecter</button>
+          <span id="auth-status" role="status">Vérification de la session…</span>
+        </div>
+      </header>
+      <main class="admin-main">
+        <div class="admin-heading">
+          <h1>Administration</h1>
+          <button type="button" class="secondary-button" id="admin-refresh">Actualiser</button>
+        </div>
+        <p id="admin-overview-status" class="upload-status" role="status">Chargement de l’état du service…</p>
+        <section id="admin-overview" aria-label="État du service" hidden>
+          <div class="admin-health">
+            <span class="state-badge state-ready">Opérationnel</span>
+            <span id="admin-uptime"></span>
+          </div>
+          <div class="admin-stat-grid">
+            <article class="admin-card admin-storage-card">
+              <h2>Stockage</h2>
+              <strong id="admin-storage-used"></strong>
+              <span id="admin-storage-limit"></span>
+              <progress id="admin-storage-progress" aria-label="Utilisation du stockage" max="100" value="0" hidden></progress>
+            </article>
+            <article class="admin-card">
+              <h2>Fichiers disponibles</h2>
+              <strong id="admin-active-files"></strong>
+              <span id="admin-total-files"></span>
+            </article>
+            <article class="admin-card">
+              <h2>À nettoyer</h2>
+              <strong id="admin-expired-files"></strong>
+              <span id="admin-deleting-files"></span>
+            </article>
+            <article class="admin-card">
+              <h2>Uploads en cours</h2>
+              <strong id="admin-pending-files"></strong>
+              <span id="admin-upload-success"></span>
+            </article>
+            <article class="admin-card">
+              <h2>Comptes</h2>
+              <strong id="admin-accounts"></strong>
+              <span id="admin-admins"></span>
+            </article>
+            <article class="admin-card">
+              <h2>Sessions actives</h2>
+              <strong id="admin-sessions"></strong>
+              <span>Sessions non expirées</span>
+            </article>
+            <article class="admin-card">
+              <h2>Requêtes HTTP</h2>
+              <strong id="admin-requests"></strong>
+              <span>Depuis le démarrage</span>
+            </article>
+            <article class="admin-card">
+              <h2>Erreurs serveur</h2>
+              <strong id="admin-errors"></strong>
+              <span id="admin-traffic"></span>
+            </article>
+          </div>
+        </section>
+        <section class="admin-card admin-files-card" aria-labelledby="admin-files-title">
+          <div class="admin-heading">
+            <h2 id="admin-files-title">Tous les fichiers</h2>
+            <span id="admin-files-count" aria-live="polite"></span>
+          </div>
+          <p id="admin-files-status" class="upload-status" role="status">Chargement des fichiers…</p>
+          <div class="admin-table-scroll" id="admin-table-container" hidden>
+            <table class="admin-table">
+              <thead><tr><th scope="col">Fichier</th><th scope="col">Auteur</th><th scope="col">Taille</th><th scope="col">État</th><th scope="col">Expiration / nettoyage</th><th scope="col">Action</th></tr></thead>
+              <tbody id="admin-files-list"></tbody>
+            </table>
+          </div>
+          <button type="button" class="secondary-button" id="admin-load-more" hidden>Charger plus de fichiers</button>
+        </section>
+      </main>
+      <footer class="site-footer">Droply {{.Version}}</footer>
+    </div>
+    <script src="/src/js/auth.js" defer></script>
+    <script src="/src/js/admin.js" defer></script>
+  </body>
+</html>

@@ -18,6 +18,7 @@ import (
 )
 
 type FileService interface {
+	AdminFileService
 	StageUpload(context.Context, string, io.Reader) (files.PendingUpload, error)
 	CompleteUpload(context.Context, files.PendingUpload, *string, string) (uuid.UUID, error)
 	AbortUpload(context.Context, files.PendingUpload) error
@@ -46,7 +47,8 @@ type AuthHandler struct {
 	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error, counters *metrics.Counters) *gin.Engine {
+func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error, counters *metrics.Counters, overview AdminOverview) *gin.Engine {
+	adminHandler := &AdminHandler{files: fileService, overview: overview, counters: counters}
 	fileHandler := &FileHandler{files: fileService, maxUploadBytes: cfg.MaxUploadBytes, uploadSlots: make(chan struct{}, cfg.MaxConcurrentUploads)}
 	authHandler := &AuthHandler{
 		accounts:        accounts,
@@ -152,7 +154,14 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 		api.DELETE("/files/:fileId", middleware.ProtectSessionWrites(cfg.PublicOrigin), middleware.RequireAuth(accounts), fileHandler.DeleteOwned)
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), fileHandler.Download)
 	}
+	adminAPI := api.Group("/admin", middleware.RequireAuth(accounts), middleware.RequireAdmin)
+	adminAPI.GET("/overview", adminHandler.Overview)
+	adminAPI.GET("/files", adminHandler.ListFiles)
+	adminAPI.DELETE("/files/:fileId", middleware.ProtectSessionWrites(cfg.PublicOrigin), adminHandler.DeleteFile)
 	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)
+	adminPage := web.AdminPage()
+	r.GET("/admin", middleware.RequireAuth(accounts), middleware.RequireAdmin, adminPage)
+	r.HEAD("/admin", middleware.RequireAuth(accounts), middleware.RequireAdmin, adminPage)
 	web.RegisterRoutes(r, cfg.MaxUploadBytes)
 
 	return r

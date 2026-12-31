@@ -62,7 +62,7 @@ func TestOwnerDeletionRevokesAccessAndReleasesCapacity(t *testing.T) {
 		return id.String()
 	}
 	owned, anonymous := upload(&owner.ID), upload(nil)
-	router := NewRouter(ctx, service, identity.NewService(accounts, sessions, cfg.SessionDuration), nil, cfg.HTTP, cfg.SessionDuration, nil, nil)
+	router := NewRouter(ctx, service, identity.NewService(accounts, sessions, cfg.SessionDuration), nil, cfg.HTTP, cfg.SessionDuration, nil, nil, nil)
 	request := func(method, path, token, origin string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, nil)
