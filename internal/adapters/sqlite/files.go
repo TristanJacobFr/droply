@@ -18,9 +18,33 @@ func NewFileRepository(db *sql.DB) *FileRepository {
 	return &FileRepository{db: db}
 }
 
-func (r *FileRepository) Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
-	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, author_id, expiresAt) VALUES (?, ?, ?, ?)", id, name, authorID, timestamp(expiresAt))
+func (r *FileRepository) CreatePending(ctx context.Context, id uuid.UUID, name string, deadline time.Time) error {
+	_, err := r.db.ExecContext(ctx, "INSERT INTO files (fileId, name, expiresAt, state) VALUES (?, ?, ?, 'pending')", id, name, timestamp(deadline))
 	return err
+}
+
+func (r *FileRepository) CompleteUpload(ctx context.Context, id uuid.UUID, authorID *string, expiresAt time.Time, size int64, now time.Time) error {
+	result, err := r.db.ExecContext(ctx, "UPDATE files SET author_id = ?, expiresAt = ?, size = ?, state = 'ready' WHERE fileId = ? AND state = 'pending' AND expiresAt > ?", authorID, timestamp(expiresAt), size, id, timestamp(now))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return files.ErrUploadExpired
+	}
+	return nil
+}
+
+func (r *FileRepository) ExpirePending(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	result, err := r.db.ExecContext(ctx, "UPDATE files SET state = 'deleting', expiresAt = ? WHERE fileId = ? AND state = 'pending'", timestamp(now), id)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }
 
 func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metadata, error) {
@@ -32,11 +56,11 @@ func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metad
 				WHEN accounts.id IS NULL THEN 'Compte supprimé'
 				ELSE accounts.display_name
 			END,
-			files.expiresAt
+			files.expiresAt, files.size
 		FROM files
 		LEFT JOIN accounts ON accounts.id = files.author_id
-		WHERE files.fileId = ?
-	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt)
+		WHERE files.fileId = ? AND files.state = 'ready'
+	`, id).Scan(&metadata.ID, &metadata.Name, &metadata.Author, &metadata.ExpiresAt, &metadata.Size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return files.Metadata{}, files.ErrNotFound
 	}
@@ -47,7 +71,7 @@ func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, no
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT fileId, name, expiresAt
 		FROM files
-		WHERE author_id = ? AND expiresAt > ?
+		WHERE author_id = ? AND state = 'ready' AND expiresAt > ?
 		ORDER BY expiresAt DESC, fileId DESC
 	`, authorID, timestamp(now))
 	if err != nil {

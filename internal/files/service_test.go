@@ -11,27 +11,32 @@ import (
 )
 
 type testRepository struct {
-	create  func(uuid.UUID, string, *string, time.Time) error
-	get     func(uuid.UUID) (Metadata, error)
-	list    func(string, time.Time) ([]Summary, error)
-	expired func(time.Time, string, int) ([]uuid.UUID, error)
-	remove  func(uuid.UUID, time.Time) (bool, error)
+	pending  func(uuid.UUID, string, time.Time) error
+	complete func(uuid.UUID, *string, time.Time, int64, time.Time) error
+	expire   func(uuid.UUID, time.Time) (bool, error)
+	get      func(uuid.UUID) (Metadata, error)
+	list     func(string, time.Time) ([]Summary, error)
+	expired  func(time.Time, string, int) ([]uuid.UUID, error)
+	remove   func(uuid.UUID, time.Time) (bool, error)
 }
 
-func (r testRepository) Create(ctx context.Context, id uuid.UUID, name string, authorID *string, expiresAt time.Time) error {
-	return r.create(id, name, authorID, expiresAt)
+func (r testRepository) CreatePending(_ context.Context, id uuid.UUID, name string, deadline time.Time) error {
+	return r.pending(id, name, deadline)
 }
-func (r testRepository) GetByID(ctx context.Context, id uuid.UUID) (Metadata, error) {
-	return r.get(id)
+func (r testRepository) CompleteUpload(_ context.Context, id uuid.UUID, owner *string, expires time.Time, size int64, now time.Time) error {
+	return r.complete(id, owner, expires, size, now)
 }
-func (r testRepository) ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]Summary, error) {
+func (r testRepository) ExpirePending(_ context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	return r.expire(id, now)
+}
+func (r testRepository) GetByID(_ context.Context, id uuid.UUID) (Metadata, error) { return r.get(id) }
+func (r testRepository) ListByAuthorID(_ context.Context, authorID string, now time.Time) ([]Summary, error) {
 	return r.list(authorID, now)
 }
-
-func (r testRepository) ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
+func (r testRepository) ListExpired(_ context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
 	return r.expired(cutoff, after, limit)
 }
-func (r testRepository) DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error) {
+func (r testRepository) DeleteExpired(_ context.Context, id uuid.UUID, cutoff time.Time) (bool, error) {
 	return r.remove(id, cutoff)
 }
 
@@ -39,71 +44,67 @@ type testStorage struct {
 	save   func(uuid.UUID, io.Reader) error
 	open   func(uuid.UUID) (io.ReadCloser, int64, error)
 	delete func(uuid.UUID) error
+	stat   func(uuid.UUID) (int64, error)
 }
 
-func (s testStorage) Save(ctx context.Context, id uuid.UUID, content io.Reader) error {
+func (s testStorage) Save(_ context.Context, id uuid.UUID, content io.Reader) error {
 	return s.save(id, content)
 }
-func (s testStorage) Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, int64, error) {
+func (s testStorage) Open(_ context.Context, id uuid.UUID) (io.ReadCloser, int64, error) {
 	return s.open(id)
 }
-func (s testStorage) Delete(ctx context.Context, id uuid.UUID) error { return s.delete(id) }
+func (s testStorage) Delete(_ context.Context, id uuid.UUID) error        { return s.delete(id) }
+func (s testStorage) Stat(_ context.Context, id uuid.UUID) (int64, error) { return s.stat(id) }
 
-func TestRegisterNewFile(t *testing.T) {
-	expires := time.Now().Add(time.Hour)
-	author := "account-1"
-	var savedID uuid.UUID
-	var savedContent string
-	var deletedID uuid.UUID
-	var deleteCalls int
-	storage := testStorage{
-		save: func(id uuid.UUID, content io.Reader) error {
-			savedID = id
-			data, err := io.ReadAll(content)
-			savedContent = string(data)
-			return err
-		},
-		delete: func(id uuid.UUID) error {
-			deleteCalls++
-			deletedID = id
+var testPolicy = Policy{MaxUploadBytes: 7, PendingTTL: time.Hour}
+
+func TestStageCompleteAndAbort(t *testing.T) {
+	ctx := context.Background()
+	var id uuid.UUID
+	var complete, expired, deleted bool
+	repo := testRepository{
+		pending: func(got uuid.UUID, name string, deadline time.Time) error {
+			id = got
+			if name != "report.txt" || !deadline.After(time.Now()) {
+				t.Fatalf("invalid pending file")
+			}
 			return nil
 		},
+		complete: func(got uuid.UUID, owner *string, expires time.Time, size int64, now time.Time) error {
+			if got != id || owner == nil || *owner != "owner" || size != 7 || !expires.Equal(now.Add(time.Hour)) {
+				t.Fatalf("invalid completion")
+			}
+			complete = true
+			return nil
+		},
+		expire: func(got uuid.UUID, _ time.Time) (bool, error) { expired = true; return !complete, nil },
+		remove: func(got uuid.UUID, _ time.Time) (bool, error) { return true, nil },
 	}
-	createErr := errors.New("database unavailable")
-	var createCalls int
-	repo := testRepository{create: func(id uuid.UUID, name string, authorID *string, gotExpires time.Time) error {
-		createCalls++
-		if id != savedID || name != "report.txt" || authorID == nil || *authorID != author || !gotExpires.Equal(expires) {
-			t.Fatalf("incorrect metadata: id=%s name=%q author=%v expires=%s", id, name, authorID, gotExpires)
-		}
-		return nil
-	}}
-	service := NewService(repo, storage)
-	id, err := service.RegisterNewFile(context.Background(), "report.txt", expires, &author, strings.NewReader("payload"))
-	if err != nil || id == uuid.Nil() || id != savedID || savedContent != "payload" || createCalls != 1 || deleteCalls != 0 {
-		t.Fatalf("registration: id=%s err=%v saved=%q creates=%d deletes=%d", id, err, savedContent, createCalls, deleteCalls)
-	}
-
-	repo.create = func(uuid.UUID, string, *string, time.Time) error { return createErr }
-	id, err = NewService(repo, storage).RegisterNewFile(context.Background(), "report.txt", expires, &author, strings.NewReader("again"))
-	if id != uuid.Nil() || !errors.Is(err, createErr) || deleteCalls != 1 || deletedID != savedID {
-		t.Fatalf("failed registration: id=%s err=%v deletes=%d deletedID=%s", id, err, deleteCalls, deletedID)
-	}
-}
-
-func TestRegisterNewFileStopsWhenStorageFails(t *testing.T) {
-	saveErr := errors.New("disk full")
 	storage := testStorage{
-		save:   func(uuid.UUID, io.Reader) error { return saveErr },
-		delete: func(uuid.UUID) error { t.Fatal("deleted file that was not saved"); return nil },
+		save: func(got uuid.UUID, reader io.Reader) error {
+			if got != id {
+				t.Fatal("wrong content ID")
+			}
+			_, err := io.Copy(io.Discard, reader)
+			return err
+		},
+		delete: func(got uuid.UUID) error { deleted = true; return nil },
 	}
-	repo := testRepository{create: func(uuid.UUID, string, *string, time.Time) error {
-		t.Fatal("created metadata despite storage failure")
-		return nil
-	}}
-	id, err := NewService(repo, storage).RegisterNewFile(context.Background(), "file", time.Now(), nil, strings.NewReader("data"))
-	if id != uuid.Nil() || !errors.Is(err, saveErr) {
-		t.Fatalf("id=%s err=%v", id, err)
+	service := NewService(repo, storage, testPolicy)
+	staged, err := service.StageUpload(ctx, "report.txt", strings.NewReader("payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := "owner"
+	if got, err := service.CompleteUpload(ctx, staged, &owner, "1h"); err != nil || got != id {
+		t.Fatalf("complete: %v %v", got, err)
+	}
+	if err := service.AbortUpload(ctx, staged); err != nil || deleted {
+		t.Fatalf("aborted completed upload: %v", err)
+	}
+	complete, expired = false, false
+	if _, err := service.StageUpload(ctx, "report.txt", strings.NewReader("too long")); !errors.Is(err, ErrTooLarge) || !expired || !deleted {
+		t.Fatalf("oversize: %v expired=%v deleted=%v", err, expired, deleted)
 	}
 }
 
@@ -124,7 +125,7 @@ func TestGetFileByID(t *testing.T) {
 		}
 		return metadata, nil
 	}}
-	service := NewService(repo, storage)
+	service := NewService(repo, storage, testPolicy)
 	got, err := service.GetFileByID(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +143,7 @@ func TestGetFileByID(t *testing.T) {
 
 	lookupErr := errors.New("database unavailable")
 	repo.get = func(uuid.UUID) (Metadata, error) { return Metadata{}, lookupErr }
-	if _, err := NewService(repo, storage).GetFileByID(context.Background(), id); !errors.Is(err, lookupErr) || openCalls != 1 {
+	if _, err := NewService(repo, storage, testPolicy).GetFileByID(context.Background(), id); !errors.Is(err, lookupErr) || openCalls != 1 {
 		t.Fatalf("lookup error: err=%v opens=%d", err, openCalls)
 	}
 
@@ -150,7 +151,7 @@ func TestGetFileByID(t *testing.T) {
 	repo.get = func(uuid.UUID) (Metadata, error) { return metadata, nil }
 	openErr := errors.New("file missing")
 	storage.open = func(uuid.UUID) (io.ReadCloser, int64, error) { return nil, 0, openErr }
-	if _, err := NewService(repo, storage).GetFileByID(context.Background(), id); !errors.Is(err, openErr) {
+	if _, err := NewService(repo, storage, testPolicy).GetFileByID(context.Background(), id); !errors.Is(err, openErr) {
 		t.Fatalf("open error = %v", err)
 	}
 }
@@ -164,14 +165,14 @@ func TestListByAuthorID(t *testing.T) {
 		}
 		return want, nil
 	}}
-	got, err := NewService(repo, testStorage{}).ListByAuthorID(context.Background(), "account-1")
+	got, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1")
 	if err != nil || len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("files=%v err=%v", got, err)
 	}
 
 	listErr := errors.New("database unavailable")
 	repo.list = func(string, time.Time) ([]Summary, error) { return nil, listErr }
-	if _, err := NewService(repo, testStorage{}).ListByAuthorID(context.Background(), "account-1"); !errors.Is(err, listErr) {
+	if _, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1"); !errors.Is(err, listErr) {
 		t.Fatalf("list error = %v", err)
 	}
 }

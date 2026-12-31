@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/sqlite"
 	"github.com/TristanJacobFr/DroplyBackend/internal/adapters/storage/local"
@@ -32,7 +33,7 @@ func open(cfg config.Config) (*dependencies, error) {
 	}
 	return &dependencies{
 		db:       db,
-		files:    files.NewService(sqlite.NewFileRepository(db), local.New(cfg.StoragePath())),
+		files:    files.NewService(sqlite.NewFileRepository(db), local.New(cfg.StoragePath()), files.Policy{MaxUploadBytes: cfg.HTTP.MaxUploadBytes, PendingTTL: cfg.HTTP.TransferTimeout + time.Hour}),
 		identity: identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration),
 	}, nil
 }

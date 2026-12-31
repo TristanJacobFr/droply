@@ -38,7 +38,7 @@ func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 	}{
 		{expired, -time.Hour, true}, {missing, -time.Hour, false}, {active, time.Hour, true},
 	} {
-		if err := fileRepo.Create(ctx, entry.id, "test", &account.ID, time.Now().Add(entry.duration)); err != nil {
+		if err := createReady(ctx, fileRepo, entry.id, "test", &account.ID, time.Now().Add(entry.duration)); err != nil {
 			t.Fatal(err)
 		}
 		if entry.content {
@@ -74,4 +74,12 @@ func TestPurgeIsRetryableAndRemovesExpiredSessions(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cfg.StoragePath(), active.String())); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func createReady(ctx context.Context, repo *sqlite.FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
+	now := time.Now()
+	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+		return err
+	}
+	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)
 }

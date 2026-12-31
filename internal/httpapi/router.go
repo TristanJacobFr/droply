@@ -16,7 +16,10 @@ import (
 )
 
 type FileService interface {
-	RegisterNewFile(context.Context, string, time.Time, *string, io.Reader) (uuid.UUID, error)
+	StageUpload(context.Context, string, io.Reader) (files.PendingUpload, error)
+	CompleteUpload(context.Context, files.PendingUpload, *string, string) (uuid.UUID, error)
+	AbortUpload(context.Context, files.PendingUpload) error
+	FileInfo(context.Context, uuid.UUID) (files.Info, error)
 	GetFileByID(context.Context, uuid.UUID) (files.File, error)
 	ListByAuthorID(context.Context, string) ([]files.Summary, error)
 }
@@ -28,7 +31,9 @@ type AuthService interface {
 }
 
 type FileHandler struct {
-	files FileService
+	files          FileService
+	maxUploadBytes int64
+	uploadSlots    chan struct{}
 }
 
 type AuthHandler struct {
@@ -39,7 +44,7 @@ type AuthHandler struct {
 }
 
 func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration) *gin.Engine {
-	fileHandler := &FileHandler{files: fileService}
+	fileHandler := &FileHandler{files: fileService, maxUploadBytes: cfg.MaxUploadBytes, uploadSlots: make(chan struct{}, cfg.MaxConcurrentUploads)}
 	authHandler := &AuthHandler{
 		accounts:        accounts,
 		providers:       make(map[string]identity.Provider, len(providers)),

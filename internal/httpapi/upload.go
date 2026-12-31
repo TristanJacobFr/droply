@@ -2,74 +2,125 @@ package httpapi
 
 import (
 	"errors"
-	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
+	"io"
+	"log/slog"
 	"net/http"
-	"time"
 
+	"github.com/TristanJacobFr/DroplyBackend/internal/files"
+	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/gin-gonic/gin"
 )
 
-const maxUploadFileSize int64 = 2 << 30
-const maxUploadRequestSize int64 = maxUploadFileSize + 1<<20
+const multipartOverhead int64 = 1 << 20
 
 func (h *FileHandler) Upload(c *gin.Context) {
-	if c.Request.ContentLength > maxUploadRequestSize {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds the 2 GiB limit"})
-		return
-	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadRequestSize)
-	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
-		var maxBytes *http.MaxBytesError
-		if errors.As(err, &maxBytes) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds the 2 GiB limit"})
-		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload form"})
-		}
-		return
-	}
-	defer c.Request.MultipartForm.RemoveAll()
-
-	duration := time.Hour
-	switch c.PostForm("duration") {
-	case "", "1h":
-	case "24h":
-		duration = 24 * time.Hour
+	select {
+	case h.uploadSlots <- struct{}{}:
+		defer func() { <-h.uploadSlots }()
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid duration"})
+		c.Header("Retry-After", "5")
+		respondError(c, http.StatusTooManyRequests, "UPLOAD_BUSY", "Too many concurrent uploads")
 		return
 	}
 
-	file, err := c.FormFile("file")
+	maxRequest := h.maxUploadBytes + multipartOverhead
+	if c.Request.ContentLength > maxRequest {
+		respondError(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "file exceeds the upload limit")
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRequest)
+	reader, err := c.Request.MultipartReader()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "file is required",
-		})
+		respondError(c, http.StatusBadRequest, "INVALID_FORM", "invalid upload form")
 		return
 	}
-	if file.Size > maxUploadFileSize {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds the 2 GiB limit"})
+
+	ctx := c.Request.Context()
+	var staged files.PendingUpload
+	var hasFile, hasDuration bool
+	var duration string
+	// Any error after staging leaves the content unavailable and triggers compensation.
+	defer func() {
+		if hasFile {
+			if err := h.files.AbortUpload(ctx, staged); err != nil {
+				slog.ErrorContext(ctx, "upload cleanup failed", "error", err)
+			}
+		}
+	}()
+
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			uploadError(c, err, true)
+			return
+		}
+		switch {
+		case part.FormName() == "file" && part.FileName() != "":
+			if hasFile {
+				respondError(c, http.StatusBadRequest, "INVALID_FORM", "only one file is allowed")
+				return
+			}
+			staged, err = h.files.StageUpload(ctx, part.FileName(), part)
+			if err != nil {
+				uploadError(c, err, false)
+				return
+			}
+			hasFile = true
+		case part.FormName() == "duration" && part.FileName() == "":
+			if hasDuration {
+				respondError(c, http.StatusBadRequest, "INVALID_FORM", "only one duration is allowed")
+				return
+			}
+			value, err := io.ReadAll(io.LimitReader(part, 65))
+			if err != nil {
+				uploadError(c, err, true)
+				return
+			}
+			if len(value) > 64 {
+				respondError(c, http.StatusBadRequest, "INVALID_DURATION", "invalid duration")
+				return
+			}
+			duration, hasDuration = string(value), true
+		default:
+			if _, err := io.Copy(io.Discard, part); err != nil {
+				uploadError(c, err, true)
+				return
+			}
+		}
+	}
+	if !hasFile {
+		respondError(c, http.StatusBadRequest, "FILE_REQUIRED", "file is required")
 		return
 	}
-	source, err := file.Open()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "The server was unable to read the file",
-		})
-		return
-	}
-	defer source.Close()
 
 	var authorID *string
 	if account, ok := middleware.Principal(c); ok {
 		authorID = &account.ID
 	}
-
-	fileId, err := h.files.RegisterNewFile(c.Request.Context(), file.Filename, time.Now().Add(duration), authorID, source)
+	id, err := h.files.CompleteUpload(ctx, staged, authorID, duration)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to save file"})
+		uploadError(c, err, false)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"fileId": fileId,
-	})
+	hasFile = false
+	c.JSON(http.StatusOK, gin.H{"fileId": id})
+}
+
+func uploadError(c *gin.Context, err error, malformed bool) {
+	var maxBytes *http.MaxBytesError
+	switch {
+	case errors.Is(err, files.ErrTooLarge), errors.As(err, &maxBytes):
+		respondError(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "file exceeds the upload limit")
+	case errors.Is(err, files.ErrInvalidTTL):
+		respondError(c, http.StatusBadRequest, "INVALID_DURATION", "invalid duration")
+	case errors.Is(err, files.ErrInvalidName):
+		respondError(c, http.StatusBadRequest, "INVALID_NAME", "invalid file name")
+	case malformed, errors.Is(err, io.ErrUnexpectedEOF):
+		respondError(c, http.StatusBadRequest, "INVALID_FORM", "invalid upload form")
+	default:
+		internalError(c, err, "Unable to save file")
+	}
 }

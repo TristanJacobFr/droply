@@ -3,6 +3,10 @@ package files
 import "errors"
 
 var (
-	ErrNotFound = errors.New("file not found")
-	ErrExpired  = errors.New("file expired")
+	ErrNotFound      = errors.New("file not found")
+	ErrTooLarge      = errors.New("file too large")
+	ErrInvalidName   = errors.New("invalid file name")
+	ErrInvalidTTL    = errors.New("invalid duration")
+	ErrUploadExpired = errors.New("upload no longer pending")
+	ErrExpired       = errors.New("file expired")
 )

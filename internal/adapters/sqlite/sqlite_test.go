@@ -31,7 +31,7 @@ func TestSQLiteConstraintsAndExpiration(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.NewV4()
-	if err := files.Create(ctx, id, "test", &account.ID, time.Now().Add(time.Hour)); err != nil {
+	if err := createReady(ctx, files, id, "test", &account.ID, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("DELETE FROM accounts WHERE id = ?", account.ID); err != nil {
@@ -44,7 +44,7 @@ func TestSQLiteConstraintsAndExpiration(t *testing.T) {
 	if err := db.QueryRow("SELECT author_id FROM files WHERE fileId = ?", id).Scan(&owner); err != nil || owner != nil {
 		t.Fatalf("owner=%v, error=%v", owner, err)
 	}
-	if err := files.Create(ctx, uuid.NewV4(), "invalid", &account.ID, time.Now()); err == nil {
+	if err := createReady(ctx, files, uuid.NewV4(), "invalid", &account.ID, time.Now()); err == nil {
 		t.Fatal("foreign key accepted missing account")
 	}
 }
@@ -80,4 +80,12 @@ func TestMigrationNormalizesLegacyTimeOffsets(t *testing.T) {
 	if err := Migrate(db); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func createReady(ctx context.Context, repo *FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
+	now := time.Now()
+	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+		return err
+	}
+	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)
 }

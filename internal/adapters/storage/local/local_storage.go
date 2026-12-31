@@ -16,7 +16,7 @@ func (s LocalStorage) Save(ctx context.Context, id uuid.UUID, content io.Reader)
 	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.root, ".upload-*")
+	tmp, err := os.OpenFile(filepath.Join(s.root, ".upload-"+id.String()), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
@@ -54,11 +54,12 @@ func (s LocalStorage) Delete(ctx context.Context, id uuid.UUID) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	err := os.Remove(filepath.Join(s.root, id.String()))
-	if os.IsNotExist(err) {
-		return nil
+	for _, name := range []string{id.String(), ".upload-" + id.String()} {
+		if err := os.Remove(filepath.Join(s.root, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 type contextReader struct {
@@ -71,4 +72,15 @@ func (r contextReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.reader.Read(p)
+}
+
+func (s LocalStorage) Stat(ctx context.Context, id uuid.UUID) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(filepath.Join(s.root, id.String()))
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }

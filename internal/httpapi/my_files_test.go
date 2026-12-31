@@ -57,14 +57,14 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 		{uuid.NewV4(), "other.txt", &other.ID, time.Now().Add(time.Hour)},
 		{uuid.NewV4(), "anonymous.txt", nil, time.Now().Add(time.Hour)},
 	} {
-		if err := fileRepo.Create(context.Background(), entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
+		if err := createReady(context.Background(), fileRepo, entry.id, entry.name, entry.ownerID, entry.expires); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir())), identity.NewService(accounts, identity.SessionDuration), nil, config.Defaults().HTTP, identity.SessionDuration)
+	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, identity.SessionDuration), nil, config.Defaults().HTTP, identity.SessionDuration)
 	request := func(cookie string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files", nil)
@@ -96,4 +96,12 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	if len(got) != 1 || got[0].ID != activeID || got[0].Name != "mine.txt" {
 		t.Fatalf("unexpected files: %+v", got)
 	}
+}
+
+func createReady(ctx context.Context, repo *sqlite.FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
+	now := time.Now()
+	if err := repo.CreatePending(ctx, id, name, now.Add(time.Hour)); err != nil {
+		return err
+	}
+	return repo.CompleteUpload(ctx, id, owner, expires, 0, now)
 }
