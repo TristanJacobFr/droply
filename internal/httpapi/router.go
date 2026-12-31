@@ -21,7 +21,7 @@ type FileService interface {
 	AbortUpload(context.Context, files.PendingUpload) error
 	FileInfo(context.Context, uuid.UUID) (files.Info, error)
 	GetFileByID(context.Context, uuid.UUID) (files.File, error)
-	ListByAuthorID(context.Context, string) ([]files.Summary, error)
+	ListByAuthorID(context.Context, string, files.PageRequest) (files.Page, error)
 }
 
 type AuthService interface {

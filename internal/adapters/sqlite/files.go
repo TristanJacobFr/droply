@@ -67,13 +67,16 @@ func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metad
 	return metadata, err
 }
 
-func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]files.Summary, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT fileId, name, expiresAt
-		FROM files
-		WHERE author_id = ? AND state = 'ready' AND expiresAt > ?
-		ORDER BY expiresAt DESC, fileId DESC
-	`, authorID, timestamp(now))
+func (r *FileRepository) ListByAuthorID(ctx context.Context, authorID string, now time.Time, request files.PageRequest) ([]files.Summary, error) {
+	query := "SELECT fileId, name, expiresAt FROM files WHERE author_id = ? AND state = 'ready' AND expiresAt > ?"
+	args := []any{authorID, timestamp(now)}
+	if request.Before != nil {
+		query += " AND (expiresAt, fileId) < (?, ?)"
+		args = append(args, timestamp(request.Before.ExpiresAt), request.Before.ID)
+	}
+	query += " ORDER BY expiresAt DESC, fileId DESC LIMIT ?"
+	args = append(args, request.Limit)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

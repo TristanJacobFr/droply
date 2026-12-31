@@ -12,7 +12,7 @@ type Repository interface {
 	CompleteUpload(ctx context.Context, id uuid.UUID, authorID *string, expiresAt time.Time, size int64, now time.Time) error
 	ExpirePending(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (Metadata, error)
-	ListByAuthorID(ctx context.Context, authorID string, now time.Time) ([]Summary, error)
+	ListByAuthorID(ctx context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error)
 	ListExpired(ctx context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error)
 	DeleteExpired(ctx context.Context, id uuid.UUID, cutoff time.Time) (bool, error)
 }

@@ -15,7 +15,7 @@ type testRepository struct {
 	complete func(uuid.UUID, *string, time.Time, int64, time.Time) error
 	expire   func(uuid.UUID, time.Time) (bool, error)
 	get      func(uuid.UUID) (Metadata, error)
-	list     func(string, time.Time) ([]Summary, error)
+	list     func(string, time.Time, PageRequest) ([]Summary, error)
 	expired  func(time.Time, string, int) ([]uuid.UUID, error)
 	remove   func(uuid.UUID, time.Time) (bool, error)
 }
@@ -30,8 +30,8 @@ func (r testRepository) ExpirePending(_ context.Context, id uuid.UUID, now time.
 	return r.expire(id, now)
 }
 func (r testRepository) GetByID(_ context.Context, id uuid.UUID) (Metadata, error) { return r.get(id) }
-func (r testRepository) ListByAuthorID(_ context.Context, authorID string, now time.Time) ([]Summary, error) {
-	return r.list(authorID, now)
+func (r testRepository) ListByAuthorID(_ context.Context, authorID string, now time.Time, request PageRequest) ([]Summary, error) {
+	return r.list(authorID, now, request)
 }
 func (r testRepository) ListExpired(_ context.Context, cutoff time.Time, after string, limit int) ([]uuid.UUID, error) {
 	return r.expired(cutoff, after, limit)
@@ -159,20 +159,20 @@ func TestGetFileByID(t *testing.T) {
 func TestListByAuthorID(t *testing.T) {
 	want := []Summary{{ID: uuid.NewV4(), Name: "mine.txt"}}
 	before := time.Now()
-	repo := testRepository{list: func(authorID string, now time.Time) ([]Summary, error) {
+	repo := testRepository{list: func(authorID string, now time.Time, request PageRequest) ([]Summary, error) {
 		if authorID != "account-1" || now.Before(before) || now.After(time.Now()) {
 			t.Fatalf("list arguments: author=%q now=%s", authorID, now)
 		}
 		return want, nil
 	}}
-	got, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1")
-	if err != nil || len(got) != 1 || got[0] != want[0] {
+	got, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1", PageRequest{})
+	if err != nil || len(got.Files) != 1 || got.Files[0] != want[0] {
 		t.Fatalf("files=%v err=%v", got, err)
 	}
 
 	listErr := errors.New("database unavailable")
-	repo.list = func(string, time.Time) ([]Summary, error) { return nil, listErr }
-	if _, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1"); !errors.Is(err, listErr) {
+	repo.list = func(string, time.Time, PageRequest) ([]Summary, error) { return nil, listErr }
+	if _, err := NewService(repo, testStorage{}, testPolicy).ListByAuthorID(context.Background(), "account-1", PageRequest{}); !errors.Is(err, listErr) {
 		t.Fatalf("list error = %v", err)
 	}
 }

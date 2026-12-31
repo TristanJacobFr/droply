@@ -1,9 +1,15 @@
 const list = document.getElementById("my-files-list");
 const status = document.getElementById("my-files-status");
 
+const loadMore = document.getElementById("load-more-files");
+let nextCursor = "";
+
 async function loadMyFiles() {
+  loadMore.disabled = true;
   try {
-    const response = await fetch("/api/v1/me/files", { credentials: "include" });
+    const url = new URL("/api/v1/me/files", window.location.origin);
+    if (nextCursor) url.searchParams.set("cursor", nextCursor);
+    const response = await fetch(url, { credentials: "include" });
     if (response.status === 401) {
       status.textContent = "Connectez-vous pour voir vos fichiers.";
       return;
@@ -11,7 +17,7 @@ async function loadMyFiles() {
     if (!response.ok) throw new Error("Impossible de charger vos fichiers.");
 
     const files = await response.json();
-    if (files.length === 0) {
+    if (files.length === 0 && !nextCursor) {
       status.textContent = "Vous n’avez aucun fichier disponible.";
       return;
     }
@@ -32,11 +38,16 @@ async function loadMyFiles() {
       list.append(item);
     }
     list.hidden = false;
+    nextCursor = response.headers.get("X-Next-Cursor") || "";
+    loadMore.hidden = !nextCursor;
     status.textContent = "";
   } catch (error) {
     status.textContent = error.message;
     status.dataset.error = "true";
+  } finally {
+    loadMore.disabled = false;
   }
 }
 
+loadMore.addEventListener("click", loadMyFiles);
 loadMyFiles();

@@ -65,9 +65,9 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	router := NewRouter(ctx, files.NewService(fileRepo, local.New(t.TempDir()), files.Policy{MaxUploadBytes: 2 << 30, PendingTTL: time.Hour}), identity.NewService(accounts, identity.SessionDuration), nil, config.Defaults().HTTP, identity.SessionDuration)
-	request := func(cookie string) *httptest.ResponseRecorder {
+	request := func(cookie, query string) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/files"+query, nil)
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
 		}
@@ -76,13 +76,13 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 		return response
 	}
 
-	if response := request(""); response.Code != http.StatusUnauthorized {
+	if response := request("", ""); response.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous status = %d", response.Code)
 	}
-	if response := request("invalid"); response.Code != http.StatusUnauthorized {
+	if response := request("invalid", ""); response.Code != http.StatusUnauthorized {
 		t.Fatalf("invalid session status = %d", response.Code)
 	}
-	response := request(token)
+	response := request(token, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("owner status = %d: %s", response.Code, response.Body.String())
 	}
@@ -96,6 +96,33 @@ func TestMyFilesOnlyListsCurrentAccountActiveFiles(t *testing.T) {
 	if len(got) != 1 || got[0].ID != activeID || got[0].Name != "mine.txt" {
 		t.Fatalf("unexpected files: %+v", got)
 	}
+	second := uuid.NewV4()
+	if err := createReady(ctx, fileRepo, second, "second.txt", &owner.ID, got[0].ExpiresAt); err != nil {
+		t.Fatal(err)
+	}
+	firstPage := request(token, "?limit=1")
+	cursor := firstPage.Header().Get("X-Next-Cursor")
+	if firstPage.Code != http.StatusOK || cursor == "" {
+		t.Fatalf("first page: %d %s", firstPage.Code, firstPage.Body)
+	}
+	secondPage := request(token, "?limit=1&cursor="+cursor)
+	if secondPage.Code != http.StatusOK || secondPage.Header().Get("X-Next-Cursor") != "" {
+		t.Fatalf("second page: %d %s", secondPage.Code, secondPage.Body)
+	}
+	var first, last []files.Summary
+	if err := json.Unmarshal(firstPage.Body.Bytes(), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(secondPage.Body.Bytes(), &last); err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || len(last) != 1 || first[0].ID == last[0].ID {
+		t.Fatalf("pages: %+v %+v", first, last)
+	}
+	if response := request(token, "?cursor=invalid"); response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid cursor: %d", response.Code)
+	}
+
 }
 
 func createReady(ctx context.Context, repo *sqlite.FileRepository, id uuid.UUID, name string, owner *string, expires time.Time) error {
