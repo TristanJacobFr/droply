@@ -19,6 +19,7 @@ type RateLimit struct {
 }
 
 type HTTP struct {
+	PublicOrigin                   string
 	Address                        string
 	TrustedProxies                 []string
 	SecureCookies                  bool
@@ -29,6 +30,9 @@ type HTTP struct {
 	MaxConcurrentUploads           int
 	MaxUploadBytes                 int64
 	Global, Upload, Auth, Download RateLimit
+	RateLimitMaxKeys               int
+	RateLimitCleanupInterval       time.Duration
+	RateLimitMaxAge                time.Duration
 }
 
 type Config struct {
@@ -45,6 +49,7 @@ func Defaults() Config {
 	return Config{
 		DataDir: "data",
 		HTTP: HTTP{
+			RateLimitMaxKeys: 10000, RateLimitCleanupInterval: time.Minute, RateLimitMaxAge: 15 * time.Minute,
 			Address: ":8080", TrustedProxies: []string{"127.0.0.1", "::1"},
 			ReadHeaderTimeout: 10 * time.Second, TransferTimeout: 30 * time.Minute, IdleTimeout: 60 * time.Second, ShutdownTimeout: 5 * time.Second,
 			MaxConcurrentUploads: 4, MaxUploadBytes: 2 << 30,
@@ -118,6 +123,7 @@ func Load() (Config, error) {
 	cfg.DiscordRedirectURI = os.Getenv("DISCORD_REDIRECT_URI")
 	if redirect, err := url.Parse(cfg.DiscordRedirectURI); err == nil {
 		cfg.HTTP.SecureCookies = redirect.Scheme == "https"
+		cfg.HTTP.PublicOrigin = redirect.Scheme + "://" + redirect.Host
 	}
 	return cfg, nil
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,12 +37,12 @@ func (h *AuthHandler) login(c *gin.Context) {
 	}
 	returnTo := c.Query("return_to")
 	if returnTo != "" && !h.validReturnTo(returnTo) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid return URL"})
+		respondError(c, http.StatusBadRequest, "INVALID_RETURN_URL", "Invalid return URL")
 		return
 	}
 	state, err := identity.NewToken()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to start login"})
+		internalError(c, err, "Unable to start login")
 		return
 	}
 	h.setCookie(c, "oauth_state", provider.Name()+":"+state, 300)
@@ -55,7 +56,7 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 func (h *AuthHandler) authError(c *gin.Context, returnTo string, status int, message string) {
 	if returnTo == "" {
-		c.JSON(status, gin.H{"error": message})
+		respondError(c, status, "AUTH_FAILED", message)
 		return
 	}
 	u, _ := url.Parse(returnTo)
@@ -74,7 +75,7 @@ func (h *AuthHandler) callback(c *gin.Context) {
 	}
 	state, err := c.Cookie("oauth_state")
 	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(provider.Name()+":"+c.Query("state"))) != 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid OAuth state"})
+		respondError(c, http.StatusBadRequest, "INVALID_OAUTH_STATE", "Invalid OAuth state")
 		return
 	}
 	h.setCookie(c, "oauth_state", "", -1)
@@ -97,6 +98,7 @@ func (h *AuthHandler) callback(c *gin.Context) {
 	}
 	account, session, err := h.accounts.SignIn(c.Request.Context(), provider, code)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "sign in failed", "provider", provider.Name())
 		switch {
 		case errors.Is(err, identity.ErrExchange):
 			h.authError(c, returnTo, http.StatusBadGateway, "Unable to exchange "+providerName+" code")
@@ -128,7 +130,7 @@ func (h *AuthHandler) logout(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	if session, err := c.Cookie("session"); err == nil {
 		if err := h.accounts.Logout(c.Request.Context(), session); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to end session"})
+			internalError(c, err, "Unable to end session")
 			return
 		}
 	}

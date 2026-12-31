@@ -43,7 +43,7 @@ type AuthHandler struct {
 	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration) *gin.Engine {
+func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration, healthCheck func(context.Context) error) *gin.Engine {
 	fileHandler := &FileHandler{files: fileService, maxUploadBytes: cfg.MaxUploadBytes, uploadSlots: make(chan struct{}, cfg.MaxConcurrentUploads)}
 	authHandler := &AuthHandler{
 		accounts:        accounts,
@@ -58,32 +58,32 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 	globalLimiter := middleware.NewRateLimiter(
 		rate.Limit(cfg.Global.RequestsPerSecond),
 		cfg.Global.Burst,
-		10000,
+		cfg.RateLimitMaxKeys,
 	)
 
 	uploadLimiter := middleware.NewRateLimiter(
 		rate.Limit(cfg.Upload.RequestsPerSecond),
 		cfg.Upload.Burst,
-		10000,
+		cfg.RateLimitMaxKeys,
 	)
 
 	authLimiter := middleware.NewRateLimiter(
 		rate.Limit(cfg.Auth.RequestsPerSecond),
 		cfg.Auth.Burst,
-		10000,
+		cfg.RateLimitMaxKeys,
 	)
 
 	downloadLimiter := middleware.NewRateLimiter(
 		rate.Limit(cfg.Download.RequestsPerSecond),
 		cfg.Download.Burst,
-		10000,
+		cfg.RateLimitMaxKeys,
 	)
 
 	r := gin.New()
 
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
-	r.Use(gin.Recovery())
-	r.Use(middleware.SecurityHeaders())
+	r.Use(middleware.RequestLog())
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, middleware.Recover))
+	r.Use(middleware.SecurityHeaders(cfg.SecureCookies))
 
 	r.Use(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/files/") || c.Request.URL.Path == "/api/v1/upload" {
@@ -108,23 +108,33 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 	} {
 		go limiter.StartCleanup(
 			ctx,
-			time.Minute,
-			15*time.Minute,
+			cfg.RateLimitCleanupInterval,
+			cfg.RateLimitMaxAge,
 		)
 	}
 
-	r.Use(
-		globalLimiter.Middleware(middleware.IPKey),
-	)
+	r.GET("/healthz", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		if healthCheck != nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+			defer cancel()
+			if err := healthCheck(ctx); err != nil {
+				respondError(c, 503, "UNAVAILABLE", "Service unavailable")
+				return
+			}
+		}
+		c.JSON(200, gin.H{"status": "ok"})
+	})
+	r.Use(globalLimiter.Middleware(middleware.IPKey))
 
 	api := r.Group("/api/v1")
 	{
 		api.GET("/auth/:provider", authLimiter.Middleware(middleware.IPKey), authHandler.login)
 		api.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)
 		api.GET("/auth/me", middleware.RequireAuth(accounts), authHandler.me)
-		api.POST("/auth/logout", authHandler.logout)
+		api.POST("/auth/logout", middleware.ProtectSessionWrites(cfg.PublicOrigin), authHandler.logout)
 		api.GET("/me/files", middleware.RequireAuth(accounts), fileHandler.MyFiles)
-		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), middleware.OptionalAuth(accounts), fileHandler.Upload)
+		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), middleware.ProtectSessionWrites(cfg.PublicOrigin), middleware.OptionalAuth(accounts), fileHandler.Upload)
 		api.GET("/files/:fileId", fileHandler.FileInfo)
 		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), fileHandler.Download)
 	}

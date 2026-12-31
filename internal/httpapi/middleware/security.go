@@ -2,8 +2,11 @@ package middleware
 
 import "github.com/gin-gonic/gin"
 
-func SecurityHeaders() gin.HandlerFunc {
+func SecurityHeaders(secure bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if secure {
+			c.Header("Strict-Transport-Security", "max-age=31536000")
+		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "no-referrer")

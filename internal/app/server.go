@@ -30,7 +30,7 @@ func RunServer(ctx context.Context, stopSignals context.CancelFunc, cfg config.C
 		return fmt.Errorf("listen: %w", err)
 	}
 	server := &http.Server{
-		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration),
+		Handler:           httpapi.NewRouter(ctx, deps.files, deps.identity, providers, cfg.HTTP, cfg.SessionDuration, deps.db.PingContext),
 		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTP.TransferTimeout,
 		WriteTimeout:      cfg.HTTP.TransferTimeout,

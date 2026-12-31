@@ -37,7 +37,7 @@ func TestStreamingUploadLifecycle(t *testing.T) {
 	cfg.HTTP.Upload.Burst = 20
 	cfg.HTTP.Global.Burst = 100
 	service := files.NewService(sqlite.NewFileRepository(db), local.New(root), files.Policy{MaxUploadBytes: 7, PendingTTL: time.Hour})
-	router := NewRouter(ctx, service, identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration), nil, cfg.HTTP, cfg.SessionDuration)
+	router := NewRouter(ctx, service, identity.NewService(sqlite.NewAccountRepository(db), cfg.SessionDuration), nil, cfg.HTTP, cfg.SessionDuration, nil)
 	upload := func(payload, duration string, durationFirst bool) *httptest.ResponseRecorder {
 		t.Helper()
 		var body bytes.Buffer
