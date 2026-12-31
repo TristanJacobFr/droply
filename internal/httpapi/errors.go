@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -13,6 +14,6 @@ func respondError(c *gin.Context, status int, code, message string) {
 }
 
 func internalError(c *gin.Context, err error, message string) {
-	slog.ErrorContext(c.Request.Context(), message, "error", err)
+	slog.ErrorContext(c.Request.Context(), message, "request_id", c.Writer.Header().Get(middleware.RequestIDHeader), "error", err)
 	respondError(c, http.StatusInternalServerError, "INTERNAL_ERROR", message)
 }

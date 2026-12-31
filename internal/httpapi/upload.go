@@ -111,6 +111,10 @@ func (h *FileHandler) Upload(c *gin.Context) {
 
 func uploadError(c *gin.Context, err error, malformed bool) {
 	var maxBytes *http.MaxBytesError
+	var combined interface{ Unwrap() []error }
+	if errors.As(err, &combined) && len(combined.Unwrap()) > 1 {
+		slog.ErrorContext(c.Request.Context(), "upload compensation failed", "request_id", c.Writer.Header().Get(middleware.RequestIDHeader), "error", err)
+	}
 	switch {
 	case errors.Is(err, files.ErrTooLarge), errors.As(err, &maxBytes):
 		respondError(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "file exceeds the upload limit")

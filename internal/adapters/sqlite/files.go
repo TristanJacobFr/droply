@@ -68,7 +68,21 @@ func (r *FileRepository) ExpirePending(ctx context.Context, id uuid.UUID, now ti
 		return false, err
 	}
 	count, err := result.RowsAffected()
-	return count > 0, err
+	if err != nil || count > 0 {
+		return count > 0, err
+	}
+	// A purge may have already removed the row while a stalled writer was
+	// recovering. Its UUID cannot be reused, so its physical content is safe
+	// to remove. A committed ready file must never be removed by compensation.
+	var state string
+	err = r.db.QueryRowContext(ctx, "SELECT state FROM files WHERE fileId = ?", id).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return state == "deleting", nil
 }
 
 func (r *FileRepository) GetByID(ctx context.Context, id uuid.UUID) (files.Metadata, error) {

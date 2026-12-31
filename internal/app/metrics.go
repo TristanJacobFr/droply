@@ -21,7 +21,8 @@ func startMetrics(address string, counters *metrics.Counters, db *sql.DB) (func(
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", counters.Handler(func(ctx context.Context) (metrics.StorageStats, error) {
-		return sqlite.StorageStats(ctx, db)
+		stats, err := sqlite.StorageStats(ctx, db)
+		return metrics.StorageStats{ReservedBytes: stats.ReservedBytes, ExpiredFiles: stats.ExpiredFiles}, err
 	}))
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	go func() {

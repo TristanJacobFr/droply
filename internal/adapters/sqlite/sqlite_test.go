@@ -135,6 +135,12 @@ func TestStorageQuotaReservationsAndLegacyBackfill(t *testing.T) {
 	if removed, err := repo.DeleteExpired(ctx, second, now); err != nil || !removed {
 		t.Fatalf("delete: %v %v", removed, err)
 	}
+	if claimed, err := repo.ExpirePending(ctx, second, now); err != nil || !claimed {
+		t.Fatalf("cleanup of already purged upload: %v %v", claimed, err)
+	}
+	if claimed, err := repo.ExpirePending(ctx, first, now); err != nil || claimed {
+		t.Fatalf("cleanup of ready upload: %v %v", claimed, err)
+	}
 	var usage int64
 	if err := db.QueryRow("SELECT bytes FROM storage_usage WHERE id = 1").Scan(&usage); err != nil || usage != 4 {
 		t.Fatalf("usage=%d err=%v", usage, err)

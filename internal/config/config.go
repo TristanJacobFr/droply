@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -64,7 +65,9 @@ func Defaults() Config {
 }
 
 func Load() (Config, error) {
-	_ = godotenv.Load()
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Config{}, fmt.Errorf("unable to read .env")
+	}
 	cfg := Defaults()
 	if value := os.Getenv("DATA_DIR"); value != "" {
 		cfg.DataDir = value
@@ -167,14 +170,11 @@ func Load() (Config, error) {
 	cfg.DiscordClientID = os.Getenv("DISCORD_CLIENT_ID")
 	cfg.DiscordClientSecret = os.Getenv("DISCORD_CLIENT_SECRET")
 	cfg.DiscordRedirectURI = os.Getenv("DISCORD_REDIRECT_URI")
-	if redirect, err := url.Parse(cfg.DiscordRedirectURI); err == nil {
-		cfg.HTTP.SecureCookies = redirect.Scheme == "https"
-		cfg.HTTP.PublicOrigin = redirect.Scheme + "://" + redirect.Host
-	}
+
 	return cfg, nil
 }
 
-func (c Config) ValidateServer() error {
+func (c *Config) ValidateServer() error {
 	redirect, err := url.Parse(c.DiscordRedirectURI)
 	if c.DiscordClientID == "" || c.DiscordClientSecret == "" || err != nil || redirect.Host == "" || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" || redirect.Path != "/auth/callback/discord/" || (redirect.Scheme != "http" && redirect.Scheme != "https") {
 		return fmt.Errorf("set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_REDIRECT_URI")
@@ -182,6 +182,8 @@ func (c Config) ValidateServer() error {
 	if redirect.Scheme == "http" && redirect.Hostname() != "localhost" && redirect.Hostname() != "127.0.0.1" && redirect.Hostname() != "::1" {
 		return fmt.Errorf("DISCORD_REDIRECT_URI must use HTTPS outside localhost")
 	}
+	c.HTTP.SecureCookies = redirect.Scheme == "https"
+	c.HTTP.PublicOrigin = redirect.Scheme + "://" + redirect.Host
 	return nil
 }
 

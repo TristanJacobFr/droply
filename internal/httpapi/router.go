@@ -125,6 +125,7 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 		)
 	}
 
+	r.Use(globalLimiter.Middleware(middleware.IPKey))
 	r.GET("/healthz", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		if healthCheck != nil {
@@ -137,7 +138,6 @@ func NewRouter(ctx context.Context, fileService FileService, accounts AuthServic
 		}
 		c.JSON(200, gin.H{"status": "ok"})
 	})
-	r.Use(globalLimiter.Middleware(middleware.IPKey))
 
 	api := r.Group("/api/v1")
 	{
