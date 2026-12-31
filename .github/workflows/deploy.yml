@@ -32,7 +32,10 @@ jobs:
         run: go mod download
 
       - name: Run tests
-        run: go test ./...
+        run: go test -mod=readonly ./...
+
+      - name: Vet
+        run: go vet -mod=readonly ./...
 
       - name: Build binaries
         env:
@@ -42,10 +45,10 @@ jobs:
         run: |
           mkdir -p build
 
-          go build -trimpath -ldflags="-s -w" \
+          go build -mod=readonly -trimpath -ldflags="-s -w" \
             -o build/droply ./cmd/server
 
-          go build -trimpath -ldflags="-s -w" \
+          go build -mod=readonly -trimpath -ldflags="-s -w" \
             -o build/droply-purge ./cmd/purge
 
       - name: Configure SSH
@@ -76,13 +79,16 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          HEALTH_URL: ${{ vars.DROPLY_HEALTH_URL }}
         run: |
+          : "${HEALTH_URL:=http://127.0.0.1:8080/healthz}"
+          printf -v health_arg '%q' "$HEALTH_URL"
           ssh -i ~/.ssh/droply \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -p "$VPS_PORT" \
             "$VPS_USER@$VPS_HOST" \
-            'bash -se' <<'EOF'
+             "bash -se -- $health_arg" <<'EOF'
           set -euo pipefail
 
           cd /opt/droply
@@ -98,10 +104,16 @@ jobs:
 
           sudo -n /usr/bin/systemctl restart droply.service
 
-          sleep 5
-          systemctl is-active --quiet droply.service
-
-          echo "Deployment successful"
+          for attempt in $(seq 1 15); do
+            if systemctl is-active --quiet droply.service && curl --fail --silent --show-error --max-time 3 -- "$1"; then
+              echo
+              echo "Deployment successful"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Droply health check failed" >&2
+          exit 1
           EOF
 
       - name: Cleanup SSH credentials

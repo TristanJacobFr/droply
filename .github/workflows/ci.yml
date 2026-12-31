@@ -1,0 +1,42 @@
+name: Go CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify modules
+        run: go mod download && go mod verify
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: Vet
+        run: go vet -mod=readonly ./...
+      - name: Test with race detector and coverage
+        run: go test -mod=readonly -race -coverprofile=coverage.out ./...
+      - name: Coverage report
+        run: go tool cover -func=coverage.out
+      - name: Compile production binaries
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          go build -mod=readonly -trimpath -o /tmp/droply ./cmd/server
+          go build -mod=readonly -trimpath -o /tmp/droply-purge ./cmd/purge
