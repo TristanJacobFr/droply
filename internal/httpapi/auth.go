@@ -8,16 +8,17 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handler) setCookie(c *gin.Context, name, value string, maxAge int) {
+func (h *AuthHandler) setCookie(c *gin.Context, name, value string, maxAge int) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(name, value, maxAge, "/", "", h.secureCookies, true)
 }
 
-func (h *Handler) validReturnTo(raw string) bool {
+func (h *AuthHandler) validReturnTo(raw string) bool {
 	if raw == "" {
 		return false
 	}
@@ -26,7 +27,8 @@ func (h *Handler) validReturnTo(raw string) bool {
 		(u.Path == "/" || u.Path == "/index.html" || u.Path == "/file.html" || u.Path == "/my-files.html")
 }
 
-func (h *Handler) login(c *gin.Context) {
+func (h *AuthHandler) login(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	provider, ok := h.providers[c.Param("provider")]
 	if !ok {
 		c.Status(http.StatusNotFound)
@@ -42,7 +44,7 @@ func (h *Handler) login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to start login"})
 		return
 	}
-	h.setCookie(c, "oauth_state", state, 300)
+	h.setCookie(c, "oauth_state", provider.Name()+":"+state, 300)
 	if returnTo != "" {
 		h.setCookie(c, "oauth_return", base64.RawURLEncoding.EncodeToString([]byte(returnTo)), 300)
 	} else {
@@ -51,7 +53,7 @@ func (h *Handler) login(c *gin.Context) {
 	c.Redirect(http.StatusFound, provider.AuthCodeURL(state))
 }
 
-func (h *Handler) authError(c *gin.Context, returnTo string, status int, message string) {
+func (h *AuthHandler) authError(c *gin.Context, returnTo string, status int, message string) {
 	if returnTo == "" {
 		c.JSON(status, gin.H{"error": message})
 		return
@@ -63,14 +65,15 @@ func (h *Handler) authError(c *gin.Context, returnTo string, status int, message
 	c.Redirect(http.StatusFound, u.String())
 }
 
-func (h *Handler) callback(c *gin.Context) {
+func (h *AuthHandler) callback(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	provider, ok := h.providers[c.Param("provider")]
 	if !ok {
 		c.Status(http.StatusNotFound)
 		return
 	}
 	state, err := c.Cookie("oauth_state")
-	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(c.Query("state"))) != 1 {
+	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(provider.Name()+":"+c.Query("state"))) != 1 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid OAuth state"})
 		return
 	}
@@ -116,21 +119,13 @@ func (h *Handler) callback(c *gin.Context) {
 	c.JSON(http.StatusOK, account)
 }
 
-func (h *Handler) me(c *gin.Context) {
-	session, err := c.Cookie("session")
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
-		return
-	}
-	account, err := h.accounts.AccountBySession(c.Request.Context(), session)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
-		return
-	}
+func (h *AuthHandler) me(c *gin.Context) {
+	account, _ := middleware.Principal(c)
 	c.JSON(http.StatusOK, account)
 }
 
-func (h *Handler) logout(c *gin.Context) {
+func (h *AuthHandler) logout(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	if session, err := c.Cookie("session"); err == nil {
 		if err := h.accounts.Logout(c.Request.Context(), session); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to end session"})

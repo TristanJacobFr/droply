@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"github.com/TristanJacobFr/DroplyBackend/internal/identity"
+	"github.com/TristanJacobFr/DroplyBackend/internal/httpapi/middleware"
 	"net/http"
 	"time"
 
@@ -12,7 +12,7 @@ import (
 const maxUploadFileSize int64 = 2 << 30
 const maxUploadRequestSize int64 = maxUploadFileSize + 1<<20
 
-func (h Handler) Upload(c *gin.Context) {
+func (h *FileHandler) Upload(c *gin.Context) {
 	if c.Request.ContentLength > maxUploadRequestSize {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds the 2 GiB limit"})
 		return
@@ -60,15 +60,8 @@ func (h Handler) Upload(c *gin.Context) {
 	defer source.Close()
 
 	var authorID *string
-	if session, err := c.Cookie("session"); err == nil && session != "" {
-		account, err := h.accounts.AccountBySession(c.Request.Context(), session)
-		if err != nil && !errors.Is(err, identity.ErrInvalidSession) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to verify session"})
-			return
-		}
-		if err == nil {
-			authorID = &account.ID
-		}
+	if account, ok := middleware.Principal(c); ok {
+		authorID = &account.ID
 	}
 
 	fileId, err := h.files.RegisterNewFile(c.Request.Context(), file.Filename, time.Now().Add(duration), authorID, source)

@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/TristanJacobFr/DroplyBackend/internal/config"
 	"github.com/TristanJacobFr/DroplyBackend/internal/files"
@@ -13,24 +15,39 @@ import (
 	"golang.org/x/time/rate"
 )
 
-type Handler struct {
-	files           *files.Service
-	accounts        *identity.Service
+type FileService interface {
+	RegisterNewFile(context.Context, string, time.Time, *string, io.Reader) (uuid.UUID, error)
+	GetFileByID(context.Context, uuid.UUID) (files.File, error)
+	ListByAuthorID(context.Context, string) ([]files.Summary, error)
+}
+
+type AuthService interface {
+	middleware.SessionResolver
+	SignIn(context.Context, identity.Provider, string) (identity.Account, string, error)
+	Logout(context.Context, string) error
+}
+
+type FileHandler struct {
+	files FileService
+}
+
+type AuthHandler struct {
+	accounts        AuthService
 	providers       map[string]identity.Provider
 	secureCookies   bool
 	sessionDuration time.Duration
 }
 
-func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Service, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration) *gin.Engine {
-	h := &Handler{
-		files:           files,
+func NewRouter(ctx context.Context, fileService FileService, accounts AuthService, providers []identity.Provider, cfg config.HTTP, sessionDuration time.Duration) *gin.Engine {
+	fileHandler := &FileHandler{files: fileService}
+	authHandler := &AuthHandler{
 		accounts:        accounts,
 		providers:       make(map[string]identity.Provider, len(providers)),
 		secureCookies:   cfg.SecureCookies,
 		sessionDuration: sessionDuration,
 	}
 	for _, provider := range providers {
-		h.providers[provider.Name()] = provider
+		authHandler.providers[provider.Name()] = provider
 	}
 
 	globalLimiter := middleware.NewRateLimiter(
@@ -97,16 +114,16 @@ func NewRouter(ctx context.Context, files *files.Service, accounts *identity.Ser
 
 	api := r.Group("/api/v1")
 	{
-		api.GET("/auth/:provider", authLimiter.Middleware(middleware.IPKey), h.login)
-		api.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), h.callback)
-		api.GET("/auth/me", h.me)
-		api.POST("/auth/logout", h.logout)
-		api.GET("/me/files", h.MyFiles)
-		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), h.Upload)
-		api.GET("/files/:fileId", h.FileInfo)
-		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), h.Download)
+		api.GET("/auth/:provider", authLimiter.Middleware(middleware.IPKey), authHandler.login)
+		api.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)
+		api.GET("/auth/me", middleware.RequireAuth(accounts), authHandler.me)
+		api.POST("/auth/logout", authHandler.logout)
+		api.GET("/me/files", middleware.RequireAuth(accounts), fileHandler.MyFiles)
+		api.POST("/upload", uploadLimiter.Middleware(middleware.IPKey), middleware.OptionalAuth(accounts), fileHandler.Upload)
+		api.GET("/files/:fileId", fileHandler.FileInfo)
+		api.GET("/download/:fileId", downloadLimiter.Middleware(middleware.IPKey), fileHandler.Download)
 	}
-	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), h.callback)
+	r.GET("/auth/callback/:provider/", authLimiter.Middleware(middleware.IPKey), authHandler.callback)
 	registerWebRoutes(r)
 
 	return r

@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h Handler) getFile(c *gin.Context) (files.File, bool) {
+func (h *FileHandler) getFile(c *gin.Context) (files.File, bool) {
 	id, err := uuid.Parse(c.Param("fileId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file id"})
@@ -28,7 +28,7 @@ func (h Handler) getFile(c *gin.Context) (files.File, bool) {
 	return storedFile, true
 }
 
-func (h Handler) FileInfo(c *gin.Context) {
+func (h *FileHandler) FileInfo(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	file, ok := h.getFile(c)
 	if !ok {
@@ -43,7 +43,7 @@ func (h Handler) FileInfo(c *gin.Context) {
 	})
 }
 
-func (h Handler) Download(c *gin.Context) {
+func (h *FileHandler) Download(c *gin.Context) {
 	file, ok := h.getFile(c)
 	if !ok {
 		return
