@@ -13,3 +13,6 @@ go run ./cmd/server
 
 Ouvrir `http://localhost:8080`. L'API reste disponible sous `/api/v1`.
 Les fichiers envoyés et la base SQLite sont enregistrés dans `data/`.
+
+La version affichée en bas des pages est intégrée au binaire depuis
+`internal/web/VERSION`. Mettre ce fichier à jour avant de compiler une nouvelle version.

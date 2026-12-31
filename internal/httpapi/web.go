@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -12,10 +14,23 @@ import (
 func registerWebRoutes(router *gin.Engine) {
 	assets := web.Assets()
 	server := http.FileServer(http.FS(assets))
+	templates := template.Must(template.ParseFS(assets, "index.html", "file.html"))
+	pages := make(map[string][]byte, 2)
+	for _, name := range []string{"index.html", "file.html"} {
+		var body bytes.Buffer
+		if err := templates.ExecuteTemplate(&body, name, struct{ Version string }{web.Version()}); err != nil {
+			panic(err)
+		}
+		pages[name] = body.Bytes()
+	}
 	serve := func(c *gin.Context) {
 		name := strings.TrimPrefix(c.Request.URL.Path, "/")
 		if name == "" {
 			name = "index.html"
+		}
+		if page, ok := pages[name]; ok {
+			c.Data(http.StatusOK, "text/html; charset=utf-8", page)
+			return
 		}
 		info, err := fs.Stat(assets, name)
 		if err != nil || info.IsDir() {

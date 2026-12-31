@@ -67,6 +67,13 @@ button, input { font: inherit; }
   padding-block: 40px 80px;
 }
 
+.site-footer {
+  padding: 0 20px 20px;
+  color: #78849a;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 .upload-card {
   padding: 32px;
   border: 1px solid #e5e9f2;
